@@ -289,6 +289,9 @@ StartupWMClass=com.example.archdeck
     if (settings.runInBackground) {
       await windowManager.hide();
     } else {
+      try {
+        await trayManager.destroy();
+      } catch (_) {}
       await windowManager.destroy();
     }
   }
