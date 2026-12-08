@@ -19,6 +19,13 @@ class _UpdatesScreenState extends ConsumerState<UpdatesScreen> {
     Future.microtask(() => ref.read(updatesProvider.notifier).checkAll());
   }
 
+  String _formatLastChecked(DateTime? dt) {
+    if (dt == null) return '';
+    final h = dt.hour.toString().padLeft(2, '0');
+    final m = dt.minute.toString().padLeft(2, '0');
+    return 'Checked $h:$m';
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(updatesProvider);
@@ -30,6 +37,9 @@ class _UpdatesScreenState extends ConsumerState<UpdatesScreen> {
       grouped.putIfAbsent(u.source, () => []).add(u);
     }
 
+    final checkedLabel =
+        state.isChecking ? 'Checking...' : _formatLastChecked(state.lastChecked);
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
       child: Column(
@@ -37,16 +47,24 @@ class _UpdatesScreenState extends ConsumerState<UpdatesScreen> {
         children: [
           Row(
             children: [
-              Expanded(
-                child: Text(
-                  'Updates',
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleLarge
-                      ?.copyWith(fontWeight: FontWeight.w700),
-                ),
+              Text(
+                'Updates',
+                style: Theme.of(context)
+                    .textTheme
+                    .titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w700),
               ),
-              OutlinedButton.icon(
+              if (checkedLabel.isNotEmpty) ...[
+                const SizedBox(width: 10),
+                Text(
+                  checkedLabel,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                ),
+              ],
+              const Spacer(),
+              FilledButton.tonalIcon(
                 onPressed: state.isChecking || state.isUpdating
                     ? null
                     : notifier.checkAll,
@@ -56,10 +74,10 @@ class _UpdatesScreenState extends ConsumerState<UpdatesScreen> {
                         height: 16,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Icon(Icons.refresh_rounded),
+                    : const Icon(Icons.refresh_rounded, size: 18),
                 label: const Text('Check Updates'),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               FilledButton.icon(
                 onPressed: state.updates.isEmpty ||
                         state.isChecking ||
@@ -72,7 +90,7 @@ class _UpdatesScreenState extends ConsumerState<UpdatesScreen> {
                         height: 16,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Icon(Icons.system_update_alt_rounded),
+                    : const Icon(Icons.system_update_alt_rounded, size: 18),
                 label: Text(
                   state.isUpdating
                       ? 'Updating...'
@@ -82,29 +100,6 @@ class _UpdatesScreenState extends ConsumerState<UpdatesScreen> {
             ],
           ),
           const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: scheme.secondaryContainer,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.verified_user_outlined,
-                    size: 18, color: scheme.onSecondaryContainer),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'Arch Safety Policy: System upgrades always run full `pacman -Syu` via Polkit (never partial upgrades).',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: scheme.onSecondaryContainer,
-                        ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
           Expanded(
             child: state.isChecking && state.updates.isEmpty
                 ? const Center(child: CircularProgressIndicator())
@@ -115,7 +110,13 @@ class _UpdatesScreenState extends ConsumerState<UpdatesScreen> {
                         iconBackgroundColor: scheme.secondaryContainer,
                         title: 'Your system is up to date',
                         subtitle:
-                            'No pending updates across Pacman, Chaotic-AUR, AUR, Flatpak, Snap, or AppImages.',
+                            'No pending updates across Pacman, AUR, Flatpak, Snap, or AppImages.',
+                        action: FilledButton.tonalIcon(
+                          onPressed:
+                              state.isChecking ? null : notifier.checkAll,
+                          icon: const Icon(Icons.refresh_rounded, size: 18),
+                          label: const Text('Check Again'),
+                        ),
                       )
                     : ListView(
                         children: grouped.entries.map((entry) {
@@ -123,7 +124,7 @@ class _UpdatesScreenState extends ConsumerState<UpdatesScreen> {
                           final items = entry.value;
                           final badgeColor = source.badgeColor(scheme);
                           return Card(
-                            margin: const EdgeInsets.only(bottom: 16),
+                            margin: const EdgeInsets.only(bottom: 14),
                             child: Padding(
                               padding: const EdgeInsets.all(16),
                               child: Column(
@@ -200,6 +201,20 @@ class _UpdatesScreenState extends ConsumerState<UpdatesScreen> {
                           );
                         }).toList(),
                       ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Icon(Icons.verified_user_outlined,
+                  size: 14, color: scheme.onSurfaceVariant),
+              const SizedBox(width: 6),
+              Text(
+                'System upgrades run full pacman -Syu via Polkit.',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+              ),
+            ],
           ),
         ],
       ),

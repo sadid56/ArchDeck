@@ -215,27 +215,16 @@ class _DesktopSidebar extends StatelessWidget {
               children: [
                 SvgPicture.asset(
                   'assets/icon/pkgbay_icon.svg',
-                  width: 30,
-                  height: 30,
+                  width: 28,
+                  height: 28,
                 ),
                 const SizedBox(width: 12),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'PkgBay',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.2,
-                          ),
-                    ),
-                    Text(
-                      'Arch Package Hub',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                    ),
-                  ],
+                Text(
+                  'PkgBay',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                      ),
                 ),
               ],
             ),

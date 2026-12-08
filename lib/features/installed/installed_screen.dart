@@ -5,6 +5,7 @@ import '../../core/models/package_item.dart';
 import '../../core/services/shell_service.dart';
 import '../../shared/widgets/empty_state_view.dart';
 import '../../shared/widgets/package_card.dart';
+import '../../shared/widgets/source_filter_dropdown.dart';
 import '../explore/package_repository.dart';
 
 class InstalledScreen extends ConsumerStatefulWidget {
@@ -238,37 +239,27 @@ class _InstalledScreenState extends ConsumerState<InstalledScreen> {
                 ),
               ),
               const SizedBox(width: 12),
-              Container(
+              SourceFilterDropdown<PackageSource?>(
                 height: 46,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<PackageSource?>(
-                    value: _selectedSource,
-                    borderRadius: BorderRadius.circular(14),
-                    icon: Icon(Icons.expand_more_rounded,
-                        color: scheme.onSurfaceVariant),
-                    items: [
-                      DropdownMenuItem<PackageSource?>(
-                        value: null,
-                        child: Text('All (${_allInstalled.length})'),
-                      ),
-                      ...PackageSource.values.map((source) {
-                        final count = _allInstalled
-                            .where((e) => e.source == source)
-                            .length;
-                        return DropdownMenuItem<PackageSource?>(
-                          value: source,
-                          child: Text('${source.label} ($count)'),
-                        );
-                      }),
-                    ],
-                    onChanged: (val) => setState(() => _selectedSource = val),
+                value: _selectedSource,
+                options: [
+                  SourceFilterOption<PackageSource?>(
+                    value: null,
+                    label: 'All (${_allInstalled.length})',
+                    icon: Icons.apps_rounded,
                   ),
-                ),
+                  ...PackageSource.values.map((source) {
+                    final count = _allInstalled
+                        .where((e) => e.source == source)
+                        .length;
+                    return SourceFilterOption<PackageSource?>(
+                      value: source,
+                      label: '${source.label} ($count)',
+                      icon: source.icon,
+                    );
+                  }),
+                ],
+                onChanged: (val) => setState(() => _selectedSource = val),
               ),
             ],
           ),

@@ -5,6 +5,7 @@ import '../../core/models/package_item.dart';
 import '../../core/services/shell_service.dart';
 import '../../shared/widgets/empty_state_view.dart';
 import '../../shared/widgets/package_card.dart';
+import '../../shared/widgets/source_filter_dropdown.dart';
 import 'package_repository.dart';
 
 class ExploreScreen extends ConsumerStatefulWidget {
@@ -99,80 +100,104 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                 ?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 16),
-          Container(
-            height: 48,
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(24),
-            ),
-            padding: const EdgeInsets.only(left: 16, right: 6),
-            child: Row(
-              children: [
-                Icon(Icons.search_rounded,
-                    size: 20, color: scheme.onSurfaceVariant),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextField(
-                    controller: _searchController,
-                    onSubmitted: (_) => _performSearch(),
-                    onChanged: (_) => setState(() {}),
-                    decoration: const InputDecoration(
-                      hintText: 'Search packages...',
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      filled: false,
-                      contentPadding: EdgeInsets.zero,
-                    ),
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  padding: const EdgeInsets.only(left: 16, right: 6),
+                  child: Row(
+                    children: [
+                      Icon(Icons.search_rounded,
+                          size: 20, color: scheme.onSurfaceVariant),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TextField(
+                          controller: _searchController,
+                          onSubmitted: (_) => _performSearch(),
+                          onChanged: (_) => setState(() {}),
+                          decoration: const InputDecoration(
+                            hintText: 'Search packages...',
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            filled: false,
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                        ),
+                      ),
+                      if (_searchController.text.isNotEmpty)
+                        IconButton(
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() {
+                              _results = [];
+                              _hasSearched = false;
+                            });
+                          },
+                        ),
+                      FilledButton.tonal(
+                        onPressed: _isLoading ? null : () => _performSearch(),
+                        style: FilledButton.styleFrom(
+                          shape: const StadiumBorder(),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 8),
+                        ),
+                        child: const Text('Search'),
+                      ),
+                    ],
                   ),
                 ),
-                if (_searchController.text.isNotEmpty)
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded, size: 18),
-                    onPressed: () {
-                      _searchController.clear();
-                      setState(() {
-                        _results = [];
-                        _hasSearched = false;
-                      });
-                    },
+              ),
+              const SizedBox(width: 12),
+              SourceFilterDropdown<SearchSourceFilter>(
+                height: 48,
+                value: _filter,
+                options: const [
+                  SourceFilterOption(
+                    value: SearchSourceFilter.all,
+                    label: 'All Sources',
+                    icon: Icons.apps_rounded,
                   ),
-                FilledButton.tonal(
-                  onPressed: _isLoading ? null : () => _performSearch(),
-                  style: FilledButton.styleFrom(
-                    shape: const StadiumBorder(),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 8),
+                  SourceFilterOption(
+                    value: SearchSourceFilter.pacman,
+                    label: 'Pacman',
+                    icon: Icons.inventory_2_outlined,
                   ),
-                  child: const Text('Search'),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: SearchSourceFilter.values.map((f) {
-              final label = switch (f) {
-                SearchSourceFilter.all => 'All Sources',
-                SearchSourceFilter.pacman => 'Pacman',
-                SearchSourceFilter.aur => 'AUR',
-                SearchSourceFilter.chaoticAur => 'Chaotic-AUR',
-                SearchSourceFilter.flatpak => 'Flatpak',
-                SearchSourceFilter.snap => 'Snap',
-              };
-              return FilterChip(
-                label: Text(label),
-                selected: _filter == f,
-                onSelected: (_) {
-                  setState(() => _filter = f);
+                  SourceFilterOption(
+                    value: SearchSourceFilter.aur,
+                    label: 'AUR',
+                    icon: Icons.build_circle_outlined,
+                  ),
+                  SourceFilterOption(
+                    value: SearchSourceFilter.chaoticAur,
+                    label: 'Chaotic-AUR',
+                    icon: Icons.bolt_rounded,
+                  ),
+                  SourceFilterOption(
+                    value: SearchSourceFilter.flatpak,
+                    label: 'Flatpak',
+                    icon: Icons.layers_outlined,
+                  ),
+                  SourceFilterOption(
+                    value: SearchSourceFilter.snap,
+                    label: 'Snap',
+                    icon: Icons.widgets_outlined,
+                  ),
+                ],
+                onChanged: (val) {
+                  setState(() => _filter = val);
                   if (_searchController.text.trim().isNotEmpty) {
                     _performSearch();
                   }
                 },
-              );
-            }).toList(),
+              ),
+            ],
           ),
           const SizedBox(height: 18),
           Expanded(
