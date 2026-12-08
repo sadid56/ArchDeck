@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/package_item.dart';
 import '../../core/services/desktop_integration_service.dart';
+import '../../core/services/self_update_service.dart';
 import '../../core/services/settings_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/app_toast.dart';
@@ -94,6 +95,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
     final notifier = ref.read(settingsProvider.notifier);
+    final selfUpdate = ref.watch(selfUpdateProvider);
+    final selfUpdateNotifier = ref.read(selfUpdateProvider.notifier);
     final backends = ref.watch(availableBackendsProvider).valueOrNull;
     final hasParu = backends?.hasParu;
     final hasYay = backends?.hasYay;
@@ -458,6 +461,65 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ],
                   ],
                 ),
+              ),
+            ),
+
+            const SizedBox(height: 22),
+            const _SectionLabel('About & App Updates'),
+            const SizedBox(height: 8),
+            Card(
+              child: Column(
+                children: [
+                  _SettingRow(
+                    icon: Icons.rocket_launch_outlined,
+                    title: 'ArchDeck v${SelfUpdateNotifier.currentVersion}',
+                    subtitle: selfUpdate.availableUpdate != null
+                        ? 'Update available: ${selfUpdate.availableUpdate!.tagName}'
+                        : 'Check GitHub Releases for newer ArchDeck versions.',
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AppButton(
+                          label: 'Check',
+                          variant: AppButtonVariant.tonal,
+                          isLoading: selfUpdate.isChecking,
+                          onPressed: selfUpdate.isUpdating
+                              ? null
+                              : () async {
+                                  final info = await selfUpdateNotifier
+                                      .checkForUpdate();
+                                  if (!mounted) return;
+                                  showAppToast(
+                                    context,
+                                    info != null
+                                        ? 'ArchDeck ${info.tagName} available!'
+                                        : 'ArchDeck is up to date.',
+                                  );
+                                },
+                        ),
+                        if (selfUpdate.availableUpdate != null) ...[
+                          const SizedBox(width: 8),
+                          AppButton(
+                            label: 'Update',
+                            icon: Icons.system_update_alt_rounded,
+                            isLoading: selfUpdate.isUpdating,
+                            onPressed: () async {
+                              final ok =
+                                  await selfUpdateNotifier.applyUpdate();
+                              if (!ok && mounted) {
+                                showAppToast(
+                                  context,
+                                  ref.read(selfUpdateProvider).error ??
+                                      'Self-update failed.',
+                                );
+                              }
+                            },
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

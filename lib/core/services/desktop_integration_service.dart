@@ -242,6 +242,22 @@ StartupWMClass=com.example.archdeck
     } catch (_) {}
   }
 
+  Future<void> _restoreWindow() async {
+    final wasVisible = await windowManager.isVisible();
+    await windowManager.show();
+    await windowManager.focus();
+    if (!wasVisible && Platform.isLinux) {
+      // Nudge window size by 1px to force Wayland/Impeller to repaint after hide().
+      final size = await windowManager.getSize();
+      if (size.width > 10 && size.height > 10) {
+        await windowManager.setSize(Size(size.width, size.height + 1));
+        await Future<void>.delayed(const Duration(milliseconds: 24));
+        await windowManager.setSize(size);
+      }
+      WidgetsBinding.instance.scheduleFrame();
+    }
+  }
+
   @override
   void onTrayIconMouseDown() async {
     if (!isDesktop) return;
@@ -249,8 +265,7 @@ StartupWMClass=com.example.archdeck
     if (visible) {
       await windowManager.hide();
     } else {
-      await windowManager.show();
-      await windowManager.focus();
+      await _restoreWindow();
     }
   }
 
@@ -265,12 +280,10 @@ StartupWMClass=com.example.archdeck
     if (!isDesktop) return;
     switch (menuItem.key) {
       case 'show':
-        await windowManager.show();
-        await windowManager.focus();
+        await _restoreWindow();
         break;
       case 'updates':
-        await windowManager.show();
-        await windowManager.focus();
+        await _restoreWindow();
         _onShowUpdatesTab?.call();
         await _onCheckUpdates?.call();
         break;

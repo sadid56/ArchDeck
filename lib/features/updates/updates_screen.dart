@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/package_item.dart';
+import '../../core/services/self_update_service.dart';
+import '../../core/utils/app_toast.dart';
 import '../../shared/widgets/app_button.dart';
 import '../../shared/widgets/empty_state_view.dart';
 import 'updates_service.dart';
@@ -31,6 +33,8 @@ class _UpdatesScreenState extends ConsumerState<UpdatesScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(updatesProvider);
     final notifier = ref.read(updatesProvider.notifier);
+    final selfUpdate = ref.watch(selfUpdateProvider);
+    final selfUpdateNotifier = ref.read(selfUpdateProvider.notifier);
     final scheme = Theme.of(context).colorScheme;
 
     final grouped = <PackageSource, List<UpdateItem>>{};
@@ -91,6 +95,63 @@ class _UpdatesScreenState extends ConsumerState<UpdatesScreen> {
             ],
           ),
               const SizedBox(height: 16),
+              if (selfUpdate.availableUpdate != null) ...[
+                Card(
+                  color: scheme.primaryContainer.withValues(alpha: 0.4),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 12),
+                    child: Row(
+                      children: [
+                        Icon(Icons.rocket_launch_outlined,
+                            color: scheme.primary),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'ArchDeck ${selfUpdate.availableUpdate!.tagName} available',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                              Text(
+                                'Current: v${SelfUpdateNotifier.currentVersion}',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(color: scheme.onSurfaceVariant),
+                              ),
+                            ],
+                          ),
+                        ),
+                        AppButton(
+                          label: 'Update ArchDeck',
+                          icon: Icons.system_update_alt_rounded,
+                          isPill: true,
+                          isLoading: selfUpdate.isUpdating,
+                          onPressed: () async {
+                            final ok = await selfUpdateNotifier.applyUpdate();
+                            if (!ok && context.mounted) {
+                              showAppToast(
+                                context,
+                                ref.read(selfUpdateProvider).error ??
+                                    'Could not self-update ArchDeck.',
+                              );
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
             ],
           ),
         ),

@@ -69,7 +69,9 @@ jobs:
         run: flutter test test/archdeck_virtual_e2e_test.dart
 
       - name: Build Linux release bundle
-        run: flutter build linux --release
+        env:
+          TAG: ${{ steps.version.outputs.next_tag }}
+        run: flutter build linux --release --dart-define=ARCHDECK_VERSION=${TAG#v}
 
       - name: Package release tarball
         env:

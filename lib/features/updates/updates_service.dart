@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/package_item.dart';
 import '../../core/services/desktop_integration_service.dart';
+import '../../core/services/self_update_service.dart';
 import '../../core/services/settings_service.dart';
 import '../appimage/appimage_service.dart';
 import '../flatpak/flatpak_service.dart';
@@ -86,6 +87,7 @@ class UpdatesNotifier extends StateNotifier<UpdatesState> {
         appImage.checkUpdates(),
         tarball.checkUpdates(),
       ]);
+      await _ref.read(selfUpdateProvider.notifier).checkForUpdate();
 
       final all = results.expand((e) => e).toList();
       state = state.copyWith(
