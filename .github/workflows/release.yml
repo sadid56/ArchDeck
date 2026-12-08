@@ -1,0 +1,70 @@
+name: Build & Release Linux
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            clang \
+            cmake \
+            ninja-build \
+            pkg-config \
+            libgtk-3-dev \
+            liblzma-dev \
+            libayatana-appindicator3-dev
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install Dart dependencies
+        run: flutter pub get
+
+      - name: Run tests
+        run: flutter test test/archdeck_virtual_e2e_test.dart
+
+      - name: Build Linux release bundle
+        run: flutter build linux --release
+
+      - name: Package release tarball
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p dist
+          tar -czf "dist/archdeck-${TAG}-linux-x86_64.tar.gz" -C build/linux/x64/release/bundle .
+          (cd dist && sha256sum "archdeck-${TAG}-linux-x86_64.tar.gz" > "archdeck-${TAG}-linux-x86_64.tar.gz.sha256")
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/archdeck-*.tar.gz
+            dist/archdeck-*.tar.gz.sha256
+
+      - name: Upload artifact (manual workflow_dispatch)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: archdeck-linux-x86_64
+          path: dist/

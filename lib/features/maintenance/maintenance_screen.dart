@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/services/shell_service.dart';
+import '../../core/utils/app_toast.dart';
 import '../../shared/widgets/app_button.dart';
 import '../../shared/widgets/source_filter_dropdown.dart';
 import 'arch_maintenance_service.dart';
@@ -42,6 +45,7 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
   List<MirrorTestResult> _mirrorTests = [];
   bool _isTestingMirrors = false;
   bool _isRefreshingMirrors = false;
+  bool _didAutoTestMirrors = false;
   String? _mirrorCountry = 'Bangladesh';
 
   @override
@@ -83,6 +87,11 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
       _pacnewFiles = results[10] as List<String>;
       _isScanning = false;
     });
+    if (!_didAutoTestMirrors &&
+        (_mirrorStatus?.activeUrls.isNotEmpty ?? false)) {
+      _didAutoTestMirrors = true;
+      unawaited(_testMirrors());
+    }
   }
 
   Future<void> _unlockPacman() async {
@@ -253,10 +262,40 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
   }
 
   Future<void> _cleanCache() async {
+    final keep = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Clean Pacman Cache'),
+        content: const Text(
+          'Choose whether to remove all cached package files or keep the latest version of each installed package.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          OutlinedButton(
+            onPressed: () => Navigator.of(ctx).pop(1),
+            child: const Text('Keep Latest (1)'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(0),
+            child: const Text('Clean All'),
+          ),
+        ],
+      ),
+    );
+    if (keep == null) return;
+
     setState(() => _isCleaningCache = true);
-    await ref.read(archMaintenanceServiceProvider).cleanCache();
+    final code = await ref
+        .read(archMaintenanceServiceProvider)
+        .cleanCache(keepVersions: keep);
     if (!mounted) return;
     setState(() => _isCleaningCache = false);
+    if (code == 0) {
+      showAppToast(context, 'Pacman cache cleaned!');
+    }
     await _scanAll();
   }
 
@@ -280,14 +319,11 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
         .refreshMirrors(country: _mirrorCountry);
     if (!mounted) return;
     setState(() => _isRefreshingMirrors = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          code == 0
-              ? 'Mirrorlist updated with fastest mirrors!'
-              : 'Mirror refresh failed. Check console output.',
-        ),
-      ),
+    showAppToast(
+      context,
+      code == 0
+          ? 'Mirrorlist updated with fastest mirrors!'
+          : 'Mirror refresh failed. Check console output.',
     );
     await _scanAll();
   }
@@ -297,11 +333,7 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
     final isBusy = ref.watch(shellServiceProvider.select((s) => s.isRunning));
     final scheme = Theme.of(context).colorScheme;
 
-    return Align(
-      alignment: Alignment.topLeft,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 860),
-        child: ListView(
+    return ListView(
           padding: const EdgeInsets.fromLTRB(28, 22, 28, 24),
           children: [
             Row(
@@ -815,13 +847,13 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
                     ),
             ),
           ],
-        ),
-      ),
     );
   }
 
   IconData _iconForHealth(String label) {
-    if (label.contains('Memory')) return Icons.sd_storage_outlined;
+    if (label.contains('Storage') || label.contains('Memory')) {
+      return Icons.storage_outlined;
+    }
     if (label.contains('units')) return Icons.settings_applications_outlined;
     if (label.contains('journal')) return Icons.receipt_long_outlined;
     if (label.contains('database')) return Icons.fact_check_outlined;
@@ -947,32 +979,178 @@ class _HealthRowState extends State<_HealthRow> {
             ),
             if (_expanded && hasDetails) ...[
               const SizedBox(height: 8),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: widget.details
-                      .take(12)
-                      .map(
-                        (d) => SelectableText(
-                          d,
-                          style: GoogleFonts.jetBrainsMono(
-                            fontSize: 11.5,
-                            color: scheme.onSurfaceVariant,
+              if (widget.label == 'Arch advisories')
+                _buildAdvisoriesDetails(context, scheme)
+              else
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: widget.details
+                        .take(12)
+                        .map(
+                          (d) => SelectableText(
+                            d,
+                            style: GoogleFonts.jetBrainsMono(
+                              fontSize: 11.5,
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
-                        ),
-                      )
-                      .toList(),
+                        )
+                        .toList(),
+                  ),
                 ),
-              ),
             ],
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildAdvisoriesDetails(BuildContext context, ColorScheme scheme) {
+    final advRegex = RegExp(
+      r'^(\S+)\s+is affected by\s+(.+?)\.\s*\(([^)]+)\)\.\s*(.+?)!?$',
+      caseSensitive: false,
+    );
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: widget.details.map((raw) {
+          final m = advRegex.firstMatch(raw.trim());
+          if (m == null) {
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Text(
+                raw,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+              ),
+            );
+          }
+
+          final pkg = m.group(1)!;
+          final issue = m.group(2)!;
+          final cves = m
+              .group(3)!
+              .split(',')
+              .map((e) => e.trim())
+              .where((e) => e.isNotEmpty)
+              .toList();
+          final risk = m.group(4)!.trim();
+          final riskLower = risk.toLowerCase();
+          final riskColor = riskLower.contains('high') ||
+                  riskLower.contains('critical')
+              ? scheme.error
+              : riskLower.contains('medium')
+                  ? Colors.orange
+                  : scheme.primary;
+
+          return Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: riskColor.withValues(alpha: 0.25),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      pkg,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: riskColor.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        risk,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: riskColor,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  issue,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                ),
+                if (cves.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      ...cves.take(5).map(
+                            (cve) => Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: scheme.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                              child: Text(
+                                cve,
+                                style: GoogleFonts.jetBrainsMono(
+                                  fontSize: 10.5,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ),
+                      if (cves.length > 5)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: scheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: Text(
+                            '+${cves.length - 5} more',
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelSmall
+                                ?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          );
+        }).toList(),
       ),
     );
   }

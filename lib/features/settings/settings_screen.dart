@@ -5,6 +5,7 @@ import '../../core/models/package_item.dart';
 import '../../core/services/desktop_integration_service.dart';
 import '../../core/services/settings_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/app_toast.dart';
 import '../../shared/widgets/app_button.dart';
 import '../explore/package_repository.dart';
 import '../firmware/firmware_service.dart';
@@ -66,14 +67,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final code = await ref.read(firmwareServiceProvider).updateAll();
     if (!mounted) return;
     setState(() => _isUpdatingFirmware = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          code == 0
-              ? 'Firmware updated successfully!'
-              : 'Firmware update failed. Check console output.',
-        ),
-      ),
+    showAppToast(
+      context,
+      code == 0
+          ? 'Firmware updated successfully!'
+          : 'Firmware update failed. Check console output.',
     );
     await _checkFirmwareUpdates();
   }
@@ -84,14 +82,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     ref.invalidate(availableBackendsProvider);
     if (!mounted) return;
     setState(() => _isSettingUpChaotic = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          code == 0
-              ? 'Chaotic-AUR repository enabled!'
-              : 'Chaotic-AUR setup failed. Check console output.',
-        ),
-      ),
+    showAppToast(
+      context,
+      code == 0
+          ? 'Chaotic-AUR repository enabled!'
+          : 'Chaotic-AUR setup failed. Check console output.',
     );
   }
 
@@ -107,11 +102,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final hasChaoticAur = backends?.hasChaoticAur;
     final scheme = Theme.of(context).colorScheme;
 
-    return Align(
-      alignment: Alignment.topLeft,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 820),
-        child: ListView(
+    return ListView(
           padding: const EdgeInsets.fromLTRB(28, 22, 28, 24),
           children: [
             Text(
@@ -470,8 +461,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
             ),
           ],
-        ),
-      ),
     );
   }
 }

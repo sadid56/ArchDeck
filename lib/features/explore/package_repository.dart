@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/package_item.dart';
+import '../../core/services/app_icon_resolver.dart';
 import '../../core/services/local_app_store.dart';
 import '../../core/services/settings_service.dart';
 import '../../core/services/shell_service.dart';
@@ -10,6 +13,35 @@ import '../pacman_aur/pacman_aur_service.dart';
 import '../snap/snap_service.dart';
 
 enum SearchSourceFilter { all, pacman, aur, chaoticAur, flatpak, snap }
+
+enum ExploreCategory {
+  all,
+  internet,
+  media,
+  graphics,
+  development,
+  gaming,
+  utilities;
+
+  String get label {
+    switch (this) {
+      case ExploreCategory.all:
+        return 'Featured';
+      case ExploreCategory.internet:
+        return 'Internet';
+      case ExploreCategory.media:
+        return 'Multimedia';
+      case ExploreCategory.graphics:
+        return 'Graphics';
+      case ExploreCategory.development:
+        return 'Development';
+      case ExploreCategory.gaming:
+        return 'Gaming';
+      case ExploreCategory.utilities:
+        return 'Utilities';
+    }
+  }
+}
 
 class AvailableBackends {
   const AvailableBackends({
@@ -62,6 +94,7 @@ class PackageRepository {
     required this.snap,
     required this.kdeWidgets,
     required this.localStore,
+    required this.iconResolver,
     required this.settings,
     required this.shell,
   });
@@ -71,8 +104,190 @@ class PackageRepository {
   final SnapService snap;
   final KdeWidgetsService kdeWidgets;
   final LocalAppStore localStore;
+  final AppIconResolver iconResolver;
   final AppSettings settings;
   final ShellService shell;
+
+  static const Map<ExploreCategory, List<String>> _featuredPacmanByCategory = {
+    ExploreCategory.all: [
+      'firefox',
+      'vlc',
+      'gimp',
+      'obs-studio',
+      'blender',
+      'kdenlive',
+      'krita',
+      'inkscape',
+      'libreoffice-fresh',
+      'thunderbird',
+      'telegram-desktop',
+      'discord',
+      'steam',
+      'bitwarden',
+      'neovim',
+      'kitty',
+      'btop',
+      'qbittorrent',
+      'flameshot',
+      'gparted',
+    ],
+    ExploreCategory.internet: [
+      'firefox',
+      'chromium',
+      'thunderbird',
+      'telegram-desktop',
+      'discord',
+      'qbittorrent',
+      'filezilla',
+      'signal-desktop',
+    ],
+    ExploreCategory.media: [
+      'vlc',
+      'mpv',
+      'obs-studio',
+      'kdenlive',
+      'audacity',
+      'handbrake',
+      'elisa',
+      'rhythmbox',
+    ],
+    ExploreCategory.graphics: [
+      'gimp',
+      'krita',
+      'inkscape',
+      'blender',
+      'darktable',
+      'gwenview',
+      'flameshot',
+      'digikam',
+    ],
+    ExploreCategory.development: [
+      'neovim',
+      'kitty',
+      'alacritty',
+      'kate',
+      'git',
+      'docker',
+      'meld',
+      'dbeaver',
+      'zed',
+    ],
+    ExploreCategory.gaming: [
+      'steam',
+      'lutris',
+      'mangohud',
+      'gamemode',
+      'wine',
+      'retroarch',
+    ],
+    ExploreCategory.utilities: [
+      'btop',
+      'fastfetch',
+      'gparted',
+      'bitwarden',
+      'keepassxc',
+      'ark',
+      'btrfs-assistant',
+      'partitionmanager',
+    ],
+  };
+
+  static const Map<ExploreCategory, List<String>> _featuredAurByCategory = {
+    ExploreCategory.all: [
+      'visual-studio-code-bin',
+      'google-chrome',
+      'spotify',
+      'vesktop-bin',
+      'brave-bin',
+      'heroic-games-launcher-bin',
+      'timeshift',
+      'paru',
+    ],
+    ExploreCategory.internet: [
+      'google-chrome',
+      'brave-bin',
+      'vesktop-bin',
+      'zen-browser-bin',
+    ],
+    ExploreCategory.media: [
+      'spotify',
+      'stremio',
+      'freetube-bin',
+    ],
+    ExploreCategory.graphics: [
+      'upscayl-bin',
+      'figma-linux',
+    ],
+    ExploreCategory.development: [
+      'visual-studio-code-bin',
+      'cursor-bin',
+      'postman-bin',
+      'bruno-bin',
+    ],
+    ExploreCategory.gaming: [
+      'heroic-games-launcher-bin',
+      'protonup-qt',
+      'prismlauncher',
+    ],
+    ExploreCategory.utilities: [
+      'timeshift',
+      'balena-etcher',
+      'localsend-bin',
+    ],
+  };
+
+  Future<bool> _hasAnyAurHelper() async {
+    final results = await Future.wait([
+      shell.commandExists('paru'),
+      shell.commandExists('yay'),
+    ]);
+    return results[0] || results[1];
+  }
+
+  /// Returns curated / discoverable packages for the Explore landing view.
+  Future<List<PackageItem>> featured({
+    SearchSourceFilter filter = SearchSourceFilter.all,
+    ExploreCategory category = ExploreCategory.all,
+  }) async {
+    final pacmanNames =
+        _featuredPacmanByCategory[category] ?? const <String>[];
+    final aurNames = _featuredAurByCategory[category] ?? const <String>[];
+    final includeAur = filter == SearchSourceFilter.aur ||
+        (filter == SearchSourceFilter.all && await _hasAnyAurHelper());
+
+    final futures = <Future<List<PackageItem>>>[];
+    if (filter == SearchSourceFilter.all ||
+        filter == SearchSourceFilter.pacman) {
+      futures.add(pacmanAur.searchPacmanExactNames(pacmanNames));
+    }
+    if (filter == SearchSourceFilter.all ||
+        filter == SearchSourceFilter.chaoticAur) {
+      futures.add(
+        pacmanAur.searchPacmanExactNames(
+          [...pacmanNames, ...aurNames],
+          onlyChaoticAur: true,
+        ),
+      );
+    }
+    if (includeAur) {
+      futures.add(pacmanAur.fetchAurInfo(aurNames));
+    }
+    if (filter == SearchSourceFilter.all ||
+        filter == SearchSourceFilter.flatpak) {
+      futures.add(flatpak.listAvailable(limit: 24));
+    }
+    if (filter == SearchSourceFilter.snap) {
+      final snapQuery = category == ExploreCategory.all
+          ? 'code'
+          : category.name;
+      futures.add(snap.search(snapQuery));
+    }
+
+    final lists = await Future.wait(futures);
+    final combined = lists.expand((e) => e).toList();
+    final withSizes = await pacmanAur.enrichPacmanSizes(combined);
+    return iconResolver.resolveForPackages(withSizes);
+  }
 
   Future<List<PackageItem>> search(
     String query, {
@@ -80,12 +295,15 @@ class PackageRepository {
   }) async {
     if (query.trim().isEmpty) return [];
 
+    final includeAur = filter == SearchSourceFilter.aur ||
+        (filter == SearchSourceFilter.all && await _hasAnyAurHelper());
+
     final futures = <Future<List<PackageItem>>>[];
     if (filter == SearchSourceFilter.all ||
         filter == SearchSourceFilter.pacman) {
       futures.add(pacmanAur.searchPacman(query));
     }
-    if (filter == SearchSourceFilter.all || filter == SearchSourceFilter.aur) {
+    if (includeAur) {
       futures.add(pacmanAur.searchAur(query));
     }
     if (filter == SearchSourceFilter.all ||
@@ -114,7 +332,8 @@ class PackageRepository {
       return aStarts.compareTo(bStarts);
     });
 
-    return combined;
+    final withSizes = await pacmanAur.enrichPacmanSizes(combined);
+    return iconResolver.resolveForPackages(withSizes);
   }
 
   Future<List<PackageItem>> listAllInstalled() async {
@@ -124,10 +343,17 @@ class PackageRepository {
       snap.listInstalled(),
       localStore.loadAll().then((list) => list.map((e) => e.toPackageItem()).toList()),
     ]);
-    return results.expand((e) => e).toList();
+    final combined = results.expand((e) => e).toList();
+    return iconResolver.resolveForPackages(combined);
   }
 
   Future<bool> install(PackageItem item) async {
+    final ok = await _installInternal(item);
+    if (ok) unawaited(iconResolver.refresh());
+    return ok;
+  }
+
+  Future<bool> _installInternal(PackageItem item) async {
     switch (item.source) {
       case PackageSource.pacman:
         return (await pacmanAur.installPacman(item.name)) == 0;
@@ -170,7 +396,30 @@ class PackageRepository {
     }
   }
 
+  /// Checks dependency / conflict risk before removing [item].
+  Future<RemovalRiskReport> checkRemovalRisk(PackageItem item) async {
+    switch (item.source) {
+      case PackageSource.pacman:
+      case PackageSource.chaoticAur:
+      case PackageSource.aur:
+        return pacmanAur.checkRemovalRisk(item.name);
+      case PackageSource.flatpak:
+      case PackageSource.snap:
+      case PackageSource.kdeWidget:
+      case PackageSource.firmware:
+      case PackageSource.appImage:
+      case PackageSource.tarball:
+        return const RemovalRiskReport(level: RemovalRiskLevel.low);
+    }
+  }
+
   Future<bool> remove(PackageItem item) async {
+    final ok = await _removeInternal(item);
+    if (ok) unawaited(iconResolver.refresh());
+    return ok;
+  }
+
+  Future<bool> _removeInternal(PackageItem item) async {
     switch (item.source) {
       case PackageSource.pacman:
       case PackageSource.chaoticAur:
@@ -199,6 +448,7 @@ final packageRepositoryProvider = Provider<PackageRepository>((ref) {
     snap: ref.watch(snapServiceProvider),
     kdeWidgets: ref.watch(kdeWidgetsServiceProvider),
     localStore: ref.watch(localAppStoreProvider),
+    iconResolver: ref.watch(appIconResolverProvider),
     settings: ref.watch(settingsProvider),
     shell: ref.watch(shellServiceProvider.notifier),
   );

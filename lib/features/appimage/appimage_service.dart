@@ -205,67 +205,92 @@ class AppImageService {
     String? githubRepo,
     String version = 'local',
   }) async {
-    final slug = DesktopEntryHelper.slugify(appName);
-    final destDir = Directory(appImageDir);
-    if (!await destDir.exists()) {
-      await destDir.create(recursive: true);
-    }
-
-    final destAppImage = p.join(appImageDir, '$slug.AppImage');
-    _shell.appendLog('Moving AppImage to $destAppImage...');
-    await File(inspection.sourcePath).copy(destAppImage);
-    await Process.run('chmod', ['+x', destAppImage]);
-
-    // Copy icon to ~/.local/share/icons/
-    String? installedIconPath;
-    if (inspection.extractedIconPath != null &&
-        await File(inspection.extractedIconPath!).exists()) {
-      final iconsDir = Directory(DesktopEntryHelper.iconsDir);
-      if (!await iconsDir.exists()) {
-        await iconsDir.create(recursive: true);
-      }
-      var ext = p.extension(inspection.extractedIconPath!).toLowerCase();
-      if (ext.isEmpty) ext = '.png';
-      installedIconPath = p.join(DesktopEntryHelper.iconsDir, '$slug$ext');
-      await File(inspection.extractedIconPath!).copy(installedIconPath);
-      _shell.appendLog('Installed icon to $installedIconPath');
-    }
-
-    final desktopPath = await DesktopEntryHelper.createDesktopEntry(
-      appName: appName,
-      execPath: destAppImage,
-      iconPath: installedIconPath,
-      comment: comment,
-      categories: categories,
-      customSlug: 'archdeck-$slug',
-    );
-    _shell.appendLog('Created desktop entry: $desktopPath');
-
-    // Cleanup temp directory
+    _shell.startTask('Installing $appName (AppImage)');
     try {
-      final temp = Directory(inspection.tempDir);
-      if (await temp.exists()) await temp.delete(recursive: true);
-    } catch (_) {}
+      final slug = DesktopEntryHelper.slugify(appName);
+      final destDir = Directory(appImageDir);
+      if (!await destDir.exists()) {
+        await destDir.create(recursive: true);
+      }
 
-    final record = LocalAppRecord(
-      id: 'appimage:$slug',
-      name: appName,
-      source: PackageSource.appImage,
-      version: version,
-      installPath: destAppImage,
-      execPath: destAppImage,
-      installedAt: DateTime.now(),
-      description: comment,
-      iconPath: installedIconPath,
-      desktopFilePath: desktopPath,
-      githubRepo: githubRepo?.trim().isNotEmpty == true
-          ? _normalizeGithubRepo(githubRepo!.trim())
-          : null,
-    );
+      final srcFile = File(inspection.sourcePath);
+      final sizeMb =
+          ((await srcFile.length()) / (1024 * 1024)).toStringAsFixed(1);
+      final destAppImage = p.join(appImageDir, '$slug.AppImage');
+      _shell.updateTaskProgress(0.2, progressLabel: '$sizeMb MiB');
+      _shell.appendLog('Copying AppImage ($sizeMb MiB) to $destAppImage...');
+      await srcFile.copy(destAppImage);
+      await Process.run('chmod', ['+x', destAppImage]);
 
-    await _store.upsert(record);
-    _shell.appendLog('✓ $appName integrated successfully!', isCommand: true);
-    return record;
+      _shell.updateTaskProgress(0.6, progressLabel: '$sizeMb MiB');
+
+      // Copy icon to ~/.local/share/icons/
+      String? installedIconPath;
+      if (inspection.extractedIconPath != null &&
+          await File(inspection.extractedIconPath!).exists()) {
+        final iconsDir = Directory(DesktopEntryHelper.iconsDir);
+        if (!await iconsDir.exists()) {
+          await iconsDir.create(recursive: true);
+        }
+        var ext = p.extension(inspection.extractedIconPath!).toLowerCase();
+        if (ext.isEmpty) ext = '.png';
+        installedIconPath = p.join(DesktopEntryHelper.iconsDir, '$slug$ext');
+        await File(inspection.extractedIconPath!).copy(installedIconPath);
+        _shell.appendLog('Installed icon to $installedIconPath');
+      }
+
+      final hasFuse2 = await File('/usr/lib/libfuse.so.2').exists() ||
+          await File('/usr/lib64/libfuse.so.2').exists() ||
+          await File('/lib/x86_64-linux-gnu/libfuse.so.2').exists();
+
+      _shell.updateTaskProgress(0.8, progressLabel: '$sizeMb MiB');
+      final desktopPath = await DesktopEntryHelper.createDesktopEntry(
+        appName: appName,
+        execPath: destAppImage,
+        iconPath: installedIconPath,
+        comment: comment,
+        categories: categories,
+        customSlug: 'archdeck-$slug',
+        execPrefix: hasFuse2 ? null : 'env APPIMAGE_EXTRACT_AND_RUN=1',
+      );
+      if (!hasFuse2) {
+        _shell.appendLog(
+          'libfuse.so.2 not found — enabled APPIMAGE_EXTRACT_AND_RUN=1 in desktop entry',
+        );
+      }
+      _shell.appendLog('Created desktop entry: $desktopPath');
+
+      // Cleanup temp directory
+      try {
+        final temp = Directory(inspection.tempDir);
+        if (await temp.exists()) await temp.delete(recursive: true);
+      } catch (_) {}
+
+      final record = LocalAppRecord(
+        id: 'appimage:$slug',
+        name: appName,
+        source: PackageSource.appImage,
+        version: version,
+        installPath: destAppImage,
+        execPath: destAppImage,
+        installedAt: DateTime.now(),
+        description: comment,
+        iconPath: installedIconPath,
+        desktopFilePath: desktopPath,
+        githubRepo: githubRepo?.trim().isNotEmpty == true
+            ? _normalizeGithubRepo(githubRepo!.trim())
+            : null,
+      );
+
+      await _store.upsert(record);
+      _shell.appendLog('✓ $appName integrated successfully!', isCommand: true);
+      _shell.finishTask(success: true);
+      return record;
+    } catch (e) {
+      _shell.appendLog('✗ AppImage installation failed: $e', isError: true);
+      _shell.finishTask(success: false);
+      rethrow;
+    }
   }
 
   String _normalizeGithubRepo(String input) {

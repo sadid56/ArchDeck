@@ -105,6 +105,7 @@ class DesktopEntryHelper {
     String categories = 'Utility;',
     bool terminal = false,
     String? customSlug,
+    String? execPrefix,
   }) async {
     final dir = Directory(applicationsDir);
     if (!await dir.exists()) {
@@ -116,12 +117,15 @@ class DesktopEntryHelper {
 
     // Quote Exec path if it contains spaces.
     final quotedExec = execPath.contains(' ') ? '"$execPath"' : execPath;
+    final fullExec = (execPrefix != null && execPrefix.trim().isNotEmpty)
+        ? '${execPrefix.trim()} $quotedExec'
+        : quotedExec;
 
     final buffer = StringBuffer()
       ..writeln('[Desktop Entry]')
       ..writeln('Type=Application')
       ..writeln('Name=$appName')
-      ..writeln('Exec=$quotedExec')
+      ..writeln('Exec=$fullExec')
       ..writeln('Terminal=${terminal ? 'true' : 'false'}')
       ..writeln('Categories=$categories')
       ..writeln('StartupNotify=true')
@@ -134,9 +138,10 @@ class DesktopEntryHelper {
       buffer.writeln('Icon=$iconPath');
     }
 
-    final file = File(desktopPath);
-    await file.writeAsString(buffer.toString());
-    await Process.run('chmod', ['+x', desktopPath]);
+    final tmpFile = File('$desktopPath.tmp');
+    await tmpFile.writeAsString(buffer.toString(), flush: true);
+    await Process.run('chmod', ['+x', tmpFile.path]);
+    await tmpFile.rename(desktopPath);
     await refreshDesktopDatabase();
     return desktopPath;
   }

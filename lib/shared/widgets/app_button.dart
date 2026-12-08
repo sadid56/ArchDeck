@@ -50,12 +50,12 @@ class AppButton extends StatelessWidget {
                 onPressed: effectiveOnPressed,
                 style: style,
                 icon: leading,
-                label: Text(label),
+                label: Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis),
               )
             : FilledButton(
                 onPressed: effectiveOnPressed,
                 style: style,
-                child: Text(label),
+                child: Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis),
               );
         break;
       case AppButtonVariant.tonal:
@@ -65,12 +65,12 @@ class AppButton extends StatelessWidget {
                 onPressed: effectiveOnPressed,
                 style: style,
                 icon: leading,
-                label: Text(label),
+                label: Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis),
               )
             : FilledButton.tonal(
                 onPressed: effectiveOnPressed,
                 style: style,
-                child: Text(label),
+                child: Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis),
               );
         break;
       case AppButtonVariant.outlined:
@@ -80,12 +80,12 @@ class AppButton extends StatelessWidget {
                 onPressed: effectiveOnPressed,
                 style: style,
                 icon: leading,
-                label: Text(label),
+                label: Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis),
               )
             : OutlinedButton(
                 onPressed: effectiveOnPressed,
                 style: style,
-                child: Text(label),
+                child: Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis),
               );
         break;
       case AppButtonVariant.destructive:
@@ -100,12 +100,12 @@ class AppButton extends StatelessWidget {
                 onPressed: effectiveOnPressed,
                 style: style,
                 icon: leading,
-                label: Text(label),
+                label: Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis),
               )
             : FilledButton(
                 onPressed: effectiveOnPressed,
                 style: style,
-                child: Text(label),
+                child: Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis),
               );
         break;
     }

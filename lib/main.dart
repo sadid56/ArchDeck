@@ -4,6 +4,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import 'core/services/desktop_integration_service.dart';
 import 'core/services/settings_service.dart';
+import 'core/services/shell_service.dart';
 import 'core/theme/app_theme.dart';
 import 'features/error_logs/error_logs_screen.dart';
 import 'features/explore/explore_screen.dart';
@@ -12,10 +13,11 @@ import 'features/kde_widgets/kde_widgets_service.dart';
 import 'features/kde_widgets/widgets_screen.dart';
 import 'features/local_installer/local_installer_screen.dart';
 import 'features/maintenance/maintenance_screen.dart';
+import 'features/security/security_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/updates/updates_screen.dart';
 import 'features/updates/updates_service.dart';
-import 'shared/widgets/live_console_drawer.dart';
+import 'shared/widgets/task_progress_modal.dart';
 
 void main(List<String> args) {
   WidgetsFlutterBinding.ensureInitialized();
@@ -60,6 +62,8 @@ class ArchDeckShell extends ConsumerStatefulWidget {
 
 class _ArchDeckShellState extends ConsumerState<ArchDeckShell> {
   int _selectedIndex = 0;
+  bool _taskModalOpen = false;
+  final Set<String> _visitedPages = {'explore'};
 
   @override
   void initState() {
@@ -74,7 +78,10 @@ class _ArchDeckShellState extends ConsumerState<ArchDeckShell> {
         onShowUpdatesTab: () {
           if (!mounted) return;
           final hasKde = ref.read(isKdeEnvironmentProvider).valueOrNull ?? false;
-          setState(() => _selectedIndex = hasKde ? 4 : 3);
+          setState(() {
+            _visitedPages.add('updates');
+            _selectedIndex = hasKde ? 4 : 3;
+          });
         },
         onCheckUpdates: () => updates.checkAll(notifyIfUpdates: true),
       );
@@ -92,19 +99,33 @@ class _ArchDeckShellState extends ConsumerState<ArchDeckShell> {
       ref.read(updatesProvider.notifier).configureBackgroundChecks(next);
     });
 
+    ref.listen<ConsoleState>(shellServiceProvider, (prev, next) {
+      if (prev?.isRunning != true && next.isRunning && !_taskModalOpen) {
+        _taskModalOpen = true;
+        showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => const TaskProgressModal(),
+        ).whenComplete(() {
+          if (mounted) _taskModalOpen = false;
+        });
+      }
+    });
+
     final updatesCount =
         ref.watch(updatesProvider.select((s) => s.updates.length));
     final hasKde = ref.watch(isKdeEnvironmentProvider).valueOrNull ?? false;
 
-    final pages = [
-      const ExploreScreen(),
-      const InstalledScreen(),
-      const LocalInstallerScreen(),
-      if (hasKde) const WidgetsScreen(),
-      const UpdatesScreen(),
-      const MaintenanceScreen(),
-      const ErrorLogsScreen(),
-      const SettingsScreen(),
+    final pageSpecs = <(String, Widget)>[
+      ('explore', const ExploreScreen()),
+      ('installed', const InstalledScreen()),
+      ('local', const LocalInstallerScreen()),
+      if (hasKde) ('widgets', const WidgetsScreen()),
+      ('updates', const UpdatesScreen()),
+      ('maintenance', const MaintenanceScreen()),
+      ('security', const SecurityScreen()),
+      ('logs', const ErrorLogsScreen()),
+      ('settings', const SettingsScreen()),
     ];
 
     final navItems = [
@@ -141,6 +162,11 @@ class _ArchDeckShellState extends ConsumerState<ArchDeckShell> {
         selectedIcon: Icons.cleaning_services_rounded,
       ),
       const _NavItemSpec(
+        label: 'Security',
+        icon: Icons.shield_outlined,
+        selectedIcon: Icons.shield_rounded,
+      ),
+      const _NavItemSpec(
         label: 'Error Logs',
         icon: Icons.receipt_long_outlined,
         selectedIcon: Icons.receipt_long_rounded,
@@ -152,67 +178,74 @@ class _ArchDeckShellState extends ConsumerState<ArchDeckShell> {
       ),
     ];
 
-    final safeIndex = _selectedIndex.clamp(0, pages.length - 1);
+    final safeIndex = _selectedIndex.clamp(0, pageSpecs.length - 1);
+    _visitedPages.add(pageSpecs[safeIndex].$1);
+    final pages = pageSpecs
+        .map((spec) => _visitedPages.contains(spec.$1)
+            ? spec.$2
+            : const SizedBox.shrink())
+        .toList();
     final width = MediaQuery.sizeOf(context).width;
     final extendedRail = width >= 1120;
 
+    void selectTab(int idx) {
+      setState(() {
+        _selectedIndex = idx;
+        if (idx >= 0 && idx < pageSpecs.length) {
+          _visitedPages.add(pageSpecs[idx].$1);
+        }
+      });
+    }
+
     return Scaffold(
-      body: Column(
+      body: Row(
         children: [
-          Expanded(
-            child: Row(
-              children: [
-                if (extendedRail)
-                  _DesktopSidebar(
-                    items: navItems,
-                    selectedIndex: safeIndex,
-                    onSelect: (idx) => setState(() => _selectedIndex = idx),
-                  )
-                else
-                  NavigationRail(
-                    selectedIndex: safeIndex,
-                    extended: false,
-                    onDestinationSelected: (idx) =>
-                        setState(() => _selectedIndex = idx),
-                    leading: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      child: SvgPicture.asset(
-                        'assets/icon/archdeck_icon.svg',
-                        width: 26,
-                        height: 26,
-                      ),
-                    ),
-                    destinations: navItems
-                        .map(
-                          (item) => NavigationRailDestination(
-                            icon: item.badgeCount > 0
-                                ? Badge(
-                                    label: Text('${item.badgeCount}'),
-                                    child: Icon(item.icon),
-                                  )
-                                : Icon(item.icon),
-                            selectedIcon: item.badgeCount > 0
-                                ? Badge(
-                                    label: Text('${item.badgeCount}'),
-                                    child: Icon(item.selectedIcon),
-                                  )
-                                : Icon(item.selectedIcon),
-                            label: Text(item.label),
-                          ),
-                        )
-                        .toList(),
-                  ),
-                const VerticalDivider(width: 1),
-                Expanded(
-                  child: IndexedStack(
-                    index: safeIndex,
-                    children: pages,
-                  ),
+          if (extendedRail)
+            _DesktopSidebar(
+              items: navItems,
+              selectedIndex: safeIndex,
+              onSelect: selectTab,
+            )
+          else
+            NavigationRail(
+              selectedIndex: safeIndex,
+              extended: false,
+              onDestinationSelected: selectTab,
+              leading: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                child: SvgPicture.asset(
+                  'assets/icon/archdeck_icon.svg',
+                  width: 26,
+                  height: 26,
                 ),
-              ],
+              ),
+              destinations: navItems
+                  .map(
+                    (item) => NavigationRailDestination(
+                      icon: item.badgeCount > 0
+                          ? Badge(
+                              label: Text('${item.badgeCount}'),
+                              child: Icon(item.icon),
+                            )
+                          : Icon(item.icon),
+                      selectedIcon: item.badgeCount > 0
+                          ? Badge(
+                              label: Text('${item.badgeCount}'),
+                              child: Icon(item.selectedIcon),
+                            )
+                          : Icon(item.selectedIcon),
+                      label: Text(item.label),
+                    ),
+                  )
+                  .toList(),
+            ),
+          const VerticalDivider(width: 1),
+          Expanded(
+            child: IndexedStack(
+              index: safeIndex,
+              children: pages,
             ),
           ),
-          const LiveConsoleDrawer(),
         ],
       ),
     );

@@ -5,6 +5,7 @@ Widget? buildLocalIconWidget(
   required double width,
   required double height,
   BoxFit fit = BoxFit.cover,
+  Widget? fallback,
 }) {
-  return null;
+  return fallback;
 }

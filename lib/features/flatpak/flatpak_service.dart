@@ -16,7 +16,7 @@ class FlatpakService {
     final res = await _shell.runCapture('flatpak', [
       'list',
       '--app',
-      '--columns=name,application,version,origin,description',
+      '--columns=name,application,version,origin,description,size',
     ]);
     if (res.exitCode != 0) return [];
 
@@ -30,6 +30,7 @@ class FlatpakService {
       final version = cols.length > 2 ? cols[2].trim() : '';
       final origin = cols.length > 3 ? cols[3].trim() : 'flathub';
       final desc = cols.length > 4 ? cols[4].trim() : '';
+      final size = cols.length > 5 ? cols[5].trim() : '';
 
       items.add(
         PackageItem(
@@ -40,8 +41,50 @@ class FlatpakService {
           source: PackageSource.flatpak,
           isInstalled: true,
           repository: origin,
+          installedSize: size.isNotEmpty ? size : null,
         ),
       );
+    }
+    return items;
+  }
+
+  /// Lists available Flatpak applications from configured remotes.
+  Future<List<PackageItem>> listAvailable({int limit = 24}) async {
+    if (!await isAvailable()) return [];
+    final installed = await listInstalled();
+    final installedIds = installed.map((e) => e.id).toSet();
+
+    final res = await _shell.runCapture('flatpak', [
+      'remote-ls',
+      '--app',
+      '--columns=name,application,version,origin,description',
+    ]);
+    if (res.exitCode != 0) return [];
+
+    final items = <PackageItem>[];
+    for (final line in (res.stdout as String).split('\n')) {
+      if (line.trim().isEmpty) continue;
+      final cols = line.split('\t');
+      if (cols.length < 2) continue;
+      final name = cols[0].trim();
+      final appId = cols[1].trim();
+      if (appId.isEmpty || appId == 'Application ID') continue;
+      final version = cols.length > 2 ? cols[2].trim() : '';
+      final origin = cols.length > 3 ? cols[3].trim() : 'flathub';
+      final desc = cols.length > 4 ? cols[4].trim() : '';
+
+      items.add(
+        PackageItem(
+          id: appId,
+          name: name.isNotEmpty ? name : appId,
+          version: version,
+          description: desc.isNotEmpty ? desc : appId,
+          source: PackageSource.flatpak,
+          isInstalled: installedIds.contains(appId),
+          repository: origin,
+        ),
+      );
+      if (items.length >= limit) break;
     }
     return items;
   }

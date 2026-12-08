@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/package_item.dart';
 import '../../core/services/shell_service.dart';
+import '../../core/utils/app_toast.dart';
 import '../../shared/widgets/app_button.dart';
 import '../../shared/widgets/app_search_field.dart';
 import '../../shared/widgets/empty_state_view.dart';
@@ -55,9 +56,25 @@ class _WidgetsScreenState extends ConsumerState<WidgetsScreen> {
     });
   }
 
+  Future<void> _loadFeaturedStore() async {
+    setState(() {
+      _isLoading = true;
+      _hasSearchedStore = false;
+    });
+    final results = await ref.read(kdeWidgetsServiceProvider).featuredStore();
+    if (!mounted) return;
+    setState(() {
+      _storeResults = results;
+      _isLoading = false;
+    });
+  }
+
   Future<void> _searchStore() async {
     final q = _searchController.text.trim();
-    if (q.isEmpty) return;
+    if (q.isEmpty) {
+      await _loadFeaturedStore();
+      return;
+    }
     setState(() {
       _isLoading = true;
       _hasSearchedStore = true;
@@ -76,14 +93,11 @@ class _WidgetsScreenState extends ConsumerState<WidgetsScreen> {
         .read(kdeWidgetsServiceProvider)
         .installFromUrl(item.name, url);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          ok
-              ? 'Installed widget ${item.name}'
-              : 'Failed to install ${item.name}. Check console output.',
-        ),
-      ),
+    showAppToast(
+      context,
+      ok
+          ? 'Installed widget ${item.name}'
+          : 'Failed to install ${item.name}. Check console output.',
     );
     if (ok) {
       await _loadInstalledAndUpdates();
@@ -94,16 +108,24 @@ class _WidgetsScreenState extends ConsumerState<WidgetsScreen> {
   Future<void> _removeWidget(PackageItem item) async {
     final code = await ref.read(kdeWidgetsServiceProvider).remove(item.id);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          code == 0
-              ? 'Removed widget ${item.name}'
-              : 'Failed to remove ${item.name}. Check console output.',
-        ),
-      ),
+    showAppToast(
+      context,
+      code == 0
+          ? 'Removed widget ${item.name}'
+          : 'Failed to remove ${item.name}. Check console output.',
     );
     if (code == 0) await _loadInstalledAndUpdates();
+  }
+
+  Future<void> _updateSingleWidget(UpdateItem update) async {
+    final service = ref.read(kdeWidgetsServiceProvider);
+    final ok = await service.upgradeWidget(update);
+    if (!mounted) return;
+    showAppToast(
+      context,
+      ok ? 'Updated ${update.name}' : 'Failed to update ${update.name}',
+    );
+    await _loadInstalledAndUpdates();
   }
 
   Future<void> _updateAllWidgets() async {
@@ -119,12 +141,15 @@ class _WidgetsScreenState extends ConsumerState<WidgetsScreen> {
     final isBusy = ref.watch(shellServiceProvider.select((s) => s.isRunning));
     final scheme = Theme.of(context).colorScheme;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(28, 22, 28, 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(28, 22, 28, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
             children: [
               Text(
                 'Widgets',
@@ -153,8 +178,15 @@ class _WidgetsScreenState extends ConsumerState<WidgetsScreen> {
                   ),
                 ],
                 selected: {_mode},
-                onSelectionChanged: (val) =>
-                    setState(() => _mode = val.first),
+                onSelectionChanged: (val) {
+                  final next = val.first;
+                  setState(() => _mode = next);
+                  if (next == _WidgetsTabMode.store &&
+                      _storeResults.isEmpty &&
+                      !_hasSearchedStore) {
+                    _loadFeaturedStore();
+                  }
+                },
               ),
               const SizedBox(width: 10),
               if (_mode == _WidgetsTabMode.installed &&
@@ -184,25 +216,24 @@ class _WidgetsScreenState extends ConsumerState<WidgetsScreen> {
               hintText: 'Search KDE widgets...',
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) => _searchStore(),
-              onClear: () => setState(() {
-                _storeResults = [];
-                _hasSearchedStore = false;
-              }),
+              onClear: _loadFeaturedStore,
               actionLabel: 'Search',
               isActionLoading: _isLoading,
               onActionPressed: _searchStore,
             ),
           ],
-          const SizedBox(height: 18),
-          Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : _mode == _WidgetsTabMode.installed
-                    ? _buildInstalledGrid(isBusy)
-                    : _buildStoreGrid(isBusy, scheme),
+              const SizedBox(height: 18),
+            ],
           ),
-        ],
-      ),
+        ),
+        Expanded(
+          child: _isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : _mode == _WidgetsTabMode.installed
+                  ? _buildInstalledGrid(isBusy)
+                  : _buildStoreGrid(isBusy, scheme),
+        ),
+      ],
     );
   }
 
@@ -224,24 +255,33 @@ class _WidgetsScreenState extends ConsumerState<WidgetsScreen> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final cols = constraints.maxWidth >= 1050
+        final cols = constraints.maxWidth >= 900
             ? 3
-            : constraints.maxWidth >= 680
+            : constraints.maxWidth >= 560
                 ? 2
                 : 1;
         return GridView.builder(
+          padding: const EdgeInsets.fromLTRB(28, 0, 28, 18),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: cols,
             crossAxisSpacing: 14,
             mainAxisSpacing: 14,
-            mainAxisExtent: 192,
+            mainAxisExtent: 158,
           ),
           itemCount: _installed.length,
           itemBuilder: (context, index) {
             final item = _installed[index];
+            final pendingUpdate = _updates
+                .cast<UpdateItem?>()
+                .firstWhere((u) => u?.id == item.id, orElse: () => null);
             return PackageCard(
               item: item,
               isBusy: isBusy,
+              showInstalledBadge: false,
+              updateVersion: pendingUpdate?.newVersion,
+              onUpdate: pendingUpdate != null
+                  ? () => _updateSingleWidget(pendingUpdate)
+                  : null,
               onRemove: () => _removeWidget(item),
             );
           },
@@ -251,34 +291,30 @@ class _WidgetsScreenState extends ConsumerState<WidgetsScreen> {
   }
 
   Widget _buildStoreGrid(bool isBusy, ColorScheme scheme) {
-    if (!_hasSearchedStore) {
-      return const EmptyStateView(
-        icon: Icons.extension_outlined,
-        title: 'Search KDE Store',
-        subtitle: 'Find and install Plasma widgets without Discover.',
-      );
-    }
     if (_storeResults.isEmpty) {
       return EmptyStateView(
-        icon: Icons.search_off_rounded,
-        title: 'No widgets found',
-        subtitle: 'No results matched "${_searchController.text.trim()}".',
+        icon: Icons.extension_outlined,
+        title: _hasSearchedStore ? 'No widgets found' : 'No widgets available',
+        subtitle: _hasSearchedStore
+            ? 'No results matched "${_searchController.text.trim()}".'
+            : 'Try searching for a Plasma widget above.',
       );
     }
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final cols = constraints.maxWidth >= 1050
+        final cols = constraints.maxWidth >= 900
             ? 3
-            : constraints.maxWidth >= 680
+            : constraints.maxWidth >= 560
                 ? 2
                 : 1;
         return GridView.builder(
+          padding: const EdgeInsets.fromLTRB(28, 0, 28, 18),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: cols,
             crossAxisSpacing: 14,
             mainAxisSpacing: 14,
-            mainAxisExtent: 192,
+            mainAxisExtent: 158,
           ),
           itemCount: _storeResults.length,
           itemBuilder: (context, index) {

@@ -9,6 +9,7 @@ import '../appimage/appimage_service.dart';
 import '../flatpak/flatpak_service.dart';
 import '../pacman_aur/pacman_aur_service.dart';
 import '../snap/snap_service.dart';
+import '../tarball/tarball_service.dart';
 
 class UpdatesState {
   const UpdatesState({
@@ -74,6 +75,7 @@ class UpdatesNotifier extends StateNotifier<UpdatesState> {
       final flatpak = _ref.read(flatpakServiceProvider);
       final snap = _ref.read(snapServiceProvider);
       final appImage = _ref.read(appImageServiceProvider);
+      final tarball = _ref.read(tarballServiceProvider);
       final settings = _ref.read(settingsProvider);
 
       final results = await Future.wait([
@@ -82,6 +84,7 @@ class UpdatesNotifier extends StateNotifier<UpdatesState> {
         flatpak.checkUpdates(),
         snap.checkUpdates(),
         appImage.checkUpdates(),
+        tarball.checkUpdates(),
       ]);
 
       final all = results.expand((e) => e).toList();
@@ -122,6 +125,7 @@ class UpdatesNotifier extends StateNotifier<UpdatesState> {
     final flatpak = _ref.read(flatpakServiceProvider);
     final snap = _ref.read(snapServiceProvider);
     final appImage = _ref.read(appImageServiceProvider);
+    final tarball = _ref.read(tarballServiceProvider);
     final settings = _ref.read(settingsProvider);
 
     final hasPacmanOrChaotic = state.updates.any((u) =>
@@ -133,6 +137,9 @@ class UpdatesNotifier extends StateNotifier<UpdatesState> {
     final hasSnap = state.updates.any((u) => u.source == PackageSource.snap);
     final appImageUpdates = state.updates
         .where((u) => u.source == PackageSource.appImage)
+        .toList();
+    final tarballUpdates = state.updates
+        .where((u) => u.source == PackageSource.tarball)
         .toList();
 
     if (hasPacmanOrChaotic) {
@@ -157,6 +164,10 @@ class UpdatesNotifier extends StateNotifier<UpdatesState> {
 
     for (final item in appImageUpdates) {
       await appImage.updateFromGitHub(item);
+    }
+
+    for (final item in tarballUpdates) {
+      await tarball.updateFromGitHub(item);
     }
 
     state = state.copyWith(isUpdating: false);

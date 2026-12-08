@@ -269,3 +269,20 @@ class LocalAppRecord {
         githubRepo: githubRepo,
       );
 }
+
+enum RemovalRiskLevel { low, medium, high }
+
+/// Pre-uninstall dependency & conflict risk analysis for a package.
+class RemovalRiskReport {
+  const RemovalRiskReport({
+    required this.level,
+    this.requiredBy = const [],
+    this.optionalFor = const [],
+    this.isCoreSystem = false,
+  });
+
+  final RemovalRiskLevel level;
+  final List<String> requiredBy;
+  final List<String> optionalFor;
+  final bool isCoreSystem;
+}

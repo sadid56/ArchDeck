@@ -27,5 +27,6 @@
     "Qdtq",
     "Snapcraft",
     "tzst"
-  ]
+  ],
+  "cmake.sourceDirectory": "/home/sadid/Projects/ArchDeck/linux"
 }

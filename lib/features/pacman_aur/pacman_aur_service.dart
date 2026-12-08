@@ -64,6 +64,18 @@ class PacmanAurService {
     return _searchPacmanInternal(query, onlyChaoticAur: true);
   }
 
+  /// Fetches Pacman or Chaotic-AUR packages matching an exact list of names
+  /// in a single `pacman -Ss` regex invocation.
+  Future<List<PackageItem>> searchPacmanExactNames(
+    List<String> names, {
+    bool onlyChaoticAur = false,
+  }) async {
+    if (names.isEmpty) return [];
+    if (onlyChaoticAur && !await isChaoticAurEnabled()) return [];
+    final escaped = names.map(RegExp.escape).join('|');
+    return _searchPacmanInternal('^($escaped)\$', onlyChaoticAur: onlyChaoticAur);
+  }
+
   Future<List<PackageItem>> _searchPacmanInternal(
     String query, {
     required bool onlyChaoticAur,
@@ -117,6 +129,50 @@ class PacmanAurService {
     return results;
   }
 
+  /// Enriches Pacman / Chaotic-AUR [items] with `installedSize` via a single
+  /// `pacman -Si` call (capped at 40 packages for speed).
+  Future<List<PackageItem>> enrichPacmanSizes(List<PackageItem> items) async {
+    final targets = items
+        .where((e) =>
+            (e.source == PackageSource.pacman ||
+                e.source == PackageSource.chaoticAur) &&
+            (e.installedSize == null || e.installedSize!.isEmpty))
+        .map((e) => e.name)
+        .toSet()
+        .take(40)
+        .toList();
+    if (targets.isEmpty) return items;
+
+    final res = await _shell.runCapture('pacman', ['-Si', ...targets]);
+    if (res.exitCode != 0) return items;
+
+    final sizes = <String, String>{};
+    for (final block in (res.stdout as String).split('\n\n')) {
+      String? name;
+      String? size;
+      for (final line in block.split('\n')) {
+        final idx = line.indexOf(':');
+        if (idx <= 0) continue;
+        final key = line.substring(0, idx).trim();
+        final val = line.substring(idx + 1).trim();
+        if (key == 'Name') name = val;
+        if (key == 'Installed Size') size = val;
+      }
+      if (name != null && size != null && size.isNotEmpty) {
+        sizes[name] = size;
+      }
+    }
+    if (sizes.isEmpty) return items;
+
+    return items.map((item) {
+      if (item.installedSize != null && item.installedSize!.isNotEmpty) {
+        return item;
+      }
+      final size = sizes[item.name];
+      return size != null ? item.copyWith(installedSize: size) : item;
+    }).toList();
+  }
+
   /// Searches the AUR using the official AUR RPC v5 JSON API.
   Future<List<PackageItem>> searchAur(String query) async {
     if (query.trim().isEmpty) return [];
@@ -151,6 +207,45 @@ class PacmanAurService {
       // Sort by AUR popularity/votes descending
       items.sort((a, b) => (b.votes ?? 0).compareTo(a.votes ?? 0));
       return items.take(80).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// Fetches metadata for a list of exact AUR package names via RPC v5 `info`.
+  Future<List<PackageItem>> fetchAurInfo(List<String> names) async {
+    if (names.isEmpty) return [];
+    try {
+      final queryParams = names
+          .map((n) => 'arg[]=${Uri.encodeQueryComponent(n)}')
+          .join('&');
+      final uri = Uri.parse('$_aurRpcBase/info?$queryParams');
+      final response =
+          await http.get(uri).timeout(const Duration(seconds: 10));
+      if (response.statusCode != 200) return [];
+
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      final rawResults = decoded['results'] as List<dynamic>? ?? [];
+      final installedForeign = await getForeignPackageNames();
+
+      final items = rawResults.whereType<Map<String, dynamic>>().map((pkg) {
+        final name = pkg['Name'] as String? ?? '';
+        return PackageItem(
+          id: 'aur:$name',
+          name: name,
+          version: pkg['Version'] as String? ?? '',
+          description: pkg['Description'] as String? ?? '',
+          source: PackageSource.aur,
+          isInstalled: installedForeign.contains(name),
+          repository: 'aur',
+          maintainer: pkg['Maintainer'] as String?,
+          url: pkg['URL'] as String?,
+          votes: pkg['NumVotes'] as int?,
+        );
+      }).toList();
+
+      items.sort((a, b) => (b.votes ?? 0).compareTo(a.votes ?? 0));
+      return items;
     } catch (_) {
       return [];
     }
@@ -262,6 +357,84 @@ class PacmanAurService {
       ['-c', script],
       usePkexec: true,
       label: 'Enabling Chaotic-AUR Repository',
+    );
+  }
+
+  static const Set<String> _coreSystemPackages = {
+    'base',
+    'linux',
+    'linux-lts',
+    'linux-zen',
+    'systemd',
+    'glibc',
+    'pacman',
+    'bash',
+    'coreutils',
+    'filesystem',
+    'sudo',
+    'polkit',
+    'dbus',
+    'openssl',
+    'mesa',
+    'wayland',
+    'xorg-server',
+    'plasma-desktop',
+    'sddm',
+    'networkmanager',
+  };
+
+  /// Checks `pacman -Qi` for reverse dependencies (`Required By`, `Optional For`)
+  /// and core system package status before uninstalling [packageName].
+  Future<RemovalRiskReport> checkRemovalRisk(String packageName) async {
+    final res = await _shell.runCapture('pacman', ['-Qi', packageName]);
+    if (res.exitCode != 0) {
+      return RemovalRiskReport(
+        level: _coreSystemPackages.contains(packageName.toLowerCase())
+            ? RemovalRiskLevel.high
+            : RemovalRiskLevel.low,
+        isCoreSystem: _coreSystemPackages.contains(packageName.toLowerCase()),
+      );
+    }
+
+    List<String> parseDepList(String raw) {
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty || trimmed == 'None') return const [];
+      return trimmed
+          .split(RegExp(r'\s+'))
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty && e != 'None')
+          .toList();
+    }
+
+    var requiredBy = const <String>[];
+    var optionalFor = const <String>[];
+
+    for (final line in (res.stdout as String).split('\n')) {
+      final idx = line.indexOf(':');
+      if (idx <= 0) continue;
+      final key = line.substring(0, idx).trim();
+      final val = line.substring(idx + 1).trim();
+      if (key == 'Required By') {
+        requiredBy = parseDepList(val);
+      } else if (key == 'Optional For') {
+        optionalFor = parseDepList(val);
+      }
+    }
+
+    final isCore = _coreSystemPackages.contains(packageName.toLowerCase()) ||
+        requiredBy.any((p) => _coreSystemPackages.contains(p.toLowerCase()));
+
+    final level = (isCore || requiredBy.isNotEmpty)
+        ? RemovalRiskLevel.high
+        : optionalFor.isNotEmpty
+            ? RemovalRiskLevel.medium
+            : RemovalRiskLevel.low;
+
+    return RemovalRiskReport(
+      level: level,
+      requiredBy: requiredBy,
+      optionalFor: optionalFor,
+      isCoreSystem: isCore,
     );
   }
 

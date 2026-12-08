@@ -41,12 +41,15 @@ class _UpdatesScreenState extends ConsumerState<UpdatesScreen> {
     final checkedLabel =
         state.isChecking ? 'Checking...' : _formatLastChecked(state.lastChecked);
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(28, 22, 28, 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(28, 22, 28, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
             children: [
               Text(
                 'Updates',
@@ -87,12 +90,17 @@ class _UpdatesScreenState extends ConsumerState<UpdatesScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          Expanded(
-            child: state.isChecking && state.updates.isEmpty
-                ? const Center(child: CircularProgressIndicator())
-                : state.updates.isEmpty
-                    ? EmptyStateView(
+              const SizedBox(height: 16),
+            ],
+          ),
+        ),
+        Expanded(
+          child: state.isChecking && state.updates.isEmpty
+              ? const Center(child: CircularProgressIndicator())
+              : state.updates.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 28),
+                      child: EmptyStateView(
                         icon: Icons.check_rounded,
                         iconColor: scheme.onSecondaryContainer,
                         iconBackgroundColor: scheme.secondaryContainer,
@@ -106,9 +114,11 @@ class _UpdatesScreenState extends ConsumerState<UpdatesScreen> {
                           onPressed:
                               state.isChecking ? null : notifier.checkAll,
                         ),
-                      )
-                    : ListView(
-                        children: grouped.entries.map((entry) {
+                      ),
+                    )
+                  : ListView(
+                      padding: const EdgeInsets.fromLTRB(28, 0, 28, 18),
+                      children: grouped.entries.map((entry) {
                           final source = entry.key;
                           final items = entry.value;
                           final badgeColor = source.badgeColor(scheme);
@@ -192,21 +202,23 @@ class _UpdatesScreenState extends ConsumerState<UpdatesScreen> {
                       ),
           ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              Icon(Icons.verified_user_outlined,
-                  size: 14, color: scheme.onSurfaceVariant),
-              const SizedBox(width: 6),
-              Text(
-                'System upgrades run full pacman -Syu via Polkit.',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-              ),
-            ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(28, 0, 28, 18),
+            child: Row(
+              children: [
+                Icon(Icons.verified_user_outlined,
+                    size: 14, color: scheme.onSurfaceVariant),
+                const SizedBox(width: 6),
+                Text(
+                  'System upgrades run full pacman -Syu via Polkit.',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                ),
+              ],
+            ),
           ),
         ],
-      ),
     );
   }
 }

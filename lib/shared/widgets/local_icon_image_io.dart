@@ -8,10 +8,25 @@ Widget? buildLocalIconWidget(
   required double width,
   required double height,
   BoxFit fit = BoxFit.cover,
+  Widget? fallback,
 }) {
-  if (path == null || path.isEmpty) return null;
+  if (path == null || path.isEmpty) return fallback;
+
+  if (path.startsWith('http://') || path.startsWith('https://')) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: Image.network(
+        path,
+        width: width,
+        height: height,
+        fit: fit,
+        errorBuilder: (_, __, ___) => fallback ?? const SizedBox.shrink(),
+      ),
+    );
+  }
+
   final file = File(path);
-  if (!file.existsSync()) return null;
+  if (!file.existsSync()) return fallback;
 
   if (path.toLowerCase().endsWith('.svg')) {
     return ClipRRect(
@@ -21,6 +36,7 @@ Widget? buildLocalIconWidget(
         width: width,
         height: height,
         fit: BoxFit.contain,
+        placeholderBuilder: (_) => fallback ?? const SizedBox.shrink(),
       ),
     );
   }
@@ -32,6 +48,7 @@ Widget? buildLocalIconWidget(
       width: width,
       height: height,
       fit: fit,
+      errorBuilder: (_, __, ___) => fallback ?? const SizedBox.shrink(),
     ),
   );
 }

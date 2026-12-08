@@ -7,6 +7,7 @@ import '../../shared/widgets/app_button.dart';
 import '../../shared/widgets/app_search_field.dart';
 import '../../shared/widgets/empty_state_view.dart';
 import '../../shared/widgets/package_card.dart';
+import '../../shared/widgets/removal_risk_dialog.dart';
 import '../../shared/widgets/source_filter_dropdown.dart';
 import '../explore/package_repository.dart';
 
@@ -18,12 +19,16 @@ class InstalledScreen extends ConsumerStatefulWidget {
 }
 
 class _InstalledScreenState extends ConsumerState<InstalledScreen> {
+  static const int _pageSize = 20;
+
   final TextEditingController _filterController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
   PackageSource? _selectedSource;
   List<PackageItem> _allInstalled = [];
   final Set<String> _selectedIds = {};
   bool _isLoading = true;
   bool _bulkMode = false;
+  int _visibleCount = _pageSize;
 
   @override
   void initState() {
@@ -33,18 +38,23 @@ class _InstalledScreenState extends ConsumerState<InstalledScreen> {
 
   @override
   void dispose() {
+    _scrollController.dispose();
     _filterController.dispose();
     super.dispose();
   }
 
   Future<void> _loadInstalled() async {
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _visibleCount = _pageSize;
+    });
     final repo = ref.read(packageRepositoryProvider);
     final items = await repo.listAllInstalled();
     if (!mounted) return;
     setState(() {
       _allInstalled = items;
       _selectedIds.clear();
+      _visibleCount = _pageSize;
       _isLoading = false;
     });
   }
@@ -65,30 +75,18 @@ class _InstalledScreenState extends ConsumerState<InstalledScreen> {
   }
 
   Future<void> _removeSingle(PackageItem item) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Remove ${item.name}?'),
-        content: Text(
-          'This will uninstall ${item.name} (${item.source.label}) from your system.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Remove'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-
     final repo = ref.read(packageRepositoryProvider);
-    await repo.remove(item);
-    await _loadInstalled();
+    final confirmed = await confirmPackageRemoval(context, repo, item);
+    if (!confirmed) return;
+
+    final ok = await repo.remove(item);
+    if (!mounted) return;
+    if (ok) {
+      setState(() {
+        _allInstalled = _allInstalled.where((e) => e.id != item.id).toList();
+        _selectedIds.remove(item.id);
+      });
+    }
   }
 
   Future<void> _removeSelected() async {
@@ -96,34 +94,22 @@ class _InstalledScreenState extends ConsumerState<InstalledScreen> {
         _allInstalled.where((e) => _selectedIds.contains(e.id)).toList();
     if (targets.isEmpty) return;
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Remove ${targets.length} packages?'),
-        content: Text(
-          'Selected: ${targets.map((e) => e.name).take(6).join(', ')}'
-          '${targets.length > 6 ? ' and ${targets.length - 6} more' : ''}.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Uninstall All'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-
     final repo = ref.read(packageRepositoryProvider);
+    final confirmed = await confirmBulkPackageRemoval(context, repo, targets);
+    if (!confirmed) return;
+
+    final removedIds = <String>{};
     for (final item in targets) {
-      await repo.remove(item);
+      final ok = await repo.remove(item);
+      if (ok) removedIds.add(item.id);
     }
-    setState(() => _bulkMode = false);
-    await _loadInstalled();
+    if (!mounted) return;
+    setState(() {
+      _allInstalled =
+          _allInstalled.where((e) => !removedIds.contains(e.id)).toList();
+      _selectedIds.removeAll(removedIds);
+      _bulkMode = false;
+    });
   }
 
   @override
@@ -159,12 +145,17 @@ class _InstalledScreenState extends ConsumerState<InstalledScreen> {
             ? _selectedSource
             : null;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(28, 22, 28, 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    final visibleItems = items.take(_visibleCount).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(28, 22, 28, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
             children: [
               Expanded(
                 child: Text(
@@ -241,8 +232,8 @@ class _InstalledScreenState extends ConsumerState<InstalledScreen> {
                   controller: _filterController,
                   height: 48,
                   hintText: 'Search installed...',
-                  onChanged: (_) => setState(() {}),
-                  onClear: () => setState(() {}),
+                  onChanged: (_) => setState(() => _visibleCount = _pageSize),
+                  onClear: () => setState(() => _visibleCount = _pageSize),
                 ),
               ),
               const SizedBox(width: 12),
@@ -270,63 +261,116 @@ class _InstalledScreenState extends ConsumerState<InstalledScreen> {
                     );
                   }),
                 ],
-                onChanged: (val) => setState(() => _selectedSource = val),
+                onChanged: (val) => setState(() {
+                  _selectedSource = val;
+                  _visibleCount = _pageSize;
+                }),
               ),
             ],
           ),
           const SizedBox(height: 16),
-          Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : items.isEmpty
-                    ? const EmptyStateView(
+            ],
+          ),
+        ),
+        Expanded(
+          child: _isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : items.isEmpty
+                  ? const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 28),
+                      child: EmptyStateView(
                         icon: Icons.inventory_2_outlined,
                         title: 'No installed packages',
                         subtitle:
                             'No installed packages match the current filter.',
-                      )
-                    : LayoutBuilder(
-                        builder: (context, constraints) {
-                          final cols = constraints.maxWidth >= 1050
-                              ? 3
-                              : constraints.maxWidth >= 680
-                                  ? 2
-                                  : 1;
-                          return GridView.builder(
-                            gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: cols,
-                              crossAxisSpacing: 14,
-                              mainAxisSpacing: 14,
-                              mainAxisExtent: 196,
-                            ),
-                            itemCount: items.length,
-                            itemBuilder: (context, index) {
-                              final item = items[index];
-                              return PackageCard(
-                                item: item,
-                                isBusy: isBusy,
-                                isSelected: _selectedIds.contains(item.id),
-                                onSelectChanged: _bulkMode
-                                    ? (val) {
-                                        setState(() {
-                                          if (val) {
-                                            _selectedIds.add(item.id);
-                                          } else {
-                                            _selectedIds.remove(item.id);
-                                          }
-                                        });
-                                      }
-                                    : null,
-                                onRemove: () => _removeSingle(item),
-                              );
-                            },
-                          );
-                        },
                       ),
-          ),
-        ],
-      ),
+                    )
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        final cols = constraints.maxWidth >= 900
+                            ? 3
+                            : constraints.maxWidth >= 560
+                                ? 2
+                                : 1;
+                        final hasMore = visibleItems.length < items.length;
+                        final remaining = items.length - visibleItems.length;
+                        final nextBatch = remaining < _pageSize
+                            ? remaining
+                            : _pageSize;
+                        return Scrollbar(
+                          controller: _scrollController,
+                          child: CustomScrollView(
+                            controller: _scrollController,
+                            slivers: [
+                              SliverPadding(
+                                padding:
+                                    const EdgeInsets.fromLTRB(28, 0, 28, 18),
+                                sliver: SliverGrid(
+                                  gridDelegate:
+                                      SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: cols,
+                                    crossAxisSpacing: 14,
+                                    mainAxisSpacing: 14,
+                                    mainAxisExtent: 158,
+                                  ),
+                                  delegate: SliverChildBuilderDelegate(
+                                    (context, index) {
+                                      final item = visibleItems[index];
+                                      return PackageCard(
+                                        item: item,
+                                        isBusy: isBusy,
+                                        showInstalledBadge: false,
+                                        isSelected:
+                                            _selectedIds.contains(item.id),
+                                        onSelectChanged: _bulkMode
+                                            ? (val) {
+                                                setState(() {
+                                                  if (val) {
+                                                    _selectedIds.add(item.id);
+                                                  } else {
+                                                    _selectedIds
+                                                        .remove(item.id);
+                                                  }
+                                                });
+                                              }
+                                            : null,
+                                        onRemove: () => _removeSingle(item),
+                                      );
+                                    },
+                                    childCount: visibleItems.length,
+                                  ),
+                                ),
+                              ),
+                              if (hasMore)
+                                SliverToBoxAdapter(
+                                  child: Padding(
+                                    padding:
+                                        const EdgeInsets.fromLTRB(28, 0, 28, 24),
+                                    child: Center(
+                                      child: AppButton(
+                                        label:
+                                            'Load More ($nextBatch of $remaining remaining)',
+                                        icon: Icons.expand_more_rounded,
+                                        variant: AppButtonVariant.tonal,
+                                        isPill: true,
+                                        onPressed: () {
+                                          setState(() {
+                                            _visibleCount =
+                                                (_visibleCount + _pageSize)
+                                                    .clamp(0, items.length);
+                                          });
+                                        },
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+        ),
+      ],
     );
   }
 }

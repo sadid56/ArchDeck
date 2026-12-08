@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/services/shell_service.dart';
+import '../../core/utils/app_toast.dart';
 import '../../shared/widgets/app_button.dart';
 import '../../shared/widgets/app_search_field.dart';
 import '../../shared/widgets/empty_state_view.dart';
@@ -106,14 +107,23 @@ class _ErrorLogsScreenState extends ConsumerState<ErrorLogsScreen> {
         .read(errorLogsServiceProvider)
         .restartUnit(item.unit, isUser: item.isUser);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          code == 0
-              ? 'Restarted ${item.unit}'
-              : 'Failed to restart ${item.unit}. Check console output.',
-        ),
-      ),
+    showAppToast(
+      context,
+      code == 0
+          ? 'Restarted ${item.unit}'
+          : 'Failed to restart ${item.unit}. Check console output.',
+    );
+    await _loadAll();
+  }
+
+  Future<void> _resetUnit(FailedServiceItem item) async {
+    final code = await ref
+        .read(errorLogsServiceProvider)
+        .resetFailedUnit(item.unit, isUser: item.isUser);
+    if (!mounted) return;
+    showAppToast(
+      context,
+      code == 0 ? 'Cleared ${item.unit}' : 'Failed to clear ${item.unit}.',
     );
     await _loadAll();
   }
@@ -150,9 +160,7 @@ class _ErrorLogsScreenState extends ConsumerState<ErrorLogsScreen> {
                         .map((e) => '${e.timestamp} [${e.unit}] ${e.message}')
                         .join('\n');
                     Clipboard.setData(ClipboardData(text: text));
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Error logs copied')),
-                    );
+                    showAppToast(context, 'Error logs copied');
                   },
                 ),
                 const SizedBox(width: 8),
@@ -236,12 +244,22 @@ class _ErrorLogsScreenState extends ConsumerState<ErrorLogsScreen> {
                                 _showUnitLogs(_failedServices[i]),
                           ),
                           const SizedBox(width: 6),
+                          if (!_failedServices[i].unit.startsWith('app-')) ...[
+                            AppButton(
+                              label: 'Restart',
+                              variant: AppButtonVariant.outlined,
+                              onPressed: isBusy
+                                  ? null
+                                  : () => _restartUnit(_failedServices[i]),
+                            ),
+                            const SizedBox(width: 6),
+                          ],
                           AppButton(
-                            label: 'Restart',
+                            label: 'Clear',
                             variant: AppButtonVariant.outlined,
                             onPressed: isBusy
                                 ? null
-                                : () => _restartUnit(_failedServices[i]),
+                                : () => _resetUnit(_failedServices[i]),
                           ),
                         ],
                       ),

@@ -251,22 +251,26 @@ class ArchMaintenanceService {
     );
   }
 
-  /// Safely cleans package cache: uses `pkexec paccache -rk<keepVersions>` when
-  /// `pacman-contrib` is installed, otherwise falls back to `pkexec pacman -Sc --noconfirm`.
-  Future<int> cleanCache({int keepVersions = 2}) async {
+  /// Safely cleans package cache: uses `pkexec paccache` when `pacman-contrib`
+  /// is installed, otherwise falls back to `pkexec pacman -Scc / -Sc`.
+  Future<int> cleanCache({int keepVersions = 1}) async {
     if (await _shell.commandExists('paccache')) {
       return _shell.runStreaming(
         'paccache',
         ['-rk$keepVersions'],
         usePkexec: true,
-        label: 'Cleaning pacman cache (keeping $keepVersions versions)',
+        label: keepVersions <= 0
+            ? 'Cleaning all pacman cache'
+            : 'Cleaning pacman cache (keeping $keepVersions version)',
       );
     }
     return _shell.runStreaming(
       'pacman',
-      ['-Sc', '--noconfirm'],
+      [keepVersions <= 0 ? '-Scc' : '-Sc', '--noconfirm'],
       usePkexec: true,
-      label: 'Cleaning unused pacman cache (pacman -Sc)',
+      label: keepVersions <= 0
+          ? 'Cleaning all pacman cache (pacman -Scc)'
+          : 'Cleaning unused pacman cache (pacman -Sc)',
     );
   }
 
@@ -516,96 +520,39 @@ class ArchMaintenanceService {
   Future<List<SystemHealthCheckItem>> runSystemHealthChecks() async {
     final checks = <SystemHealthCheckItem>[];
 
-    // 1. Memory & Swap (/proc/meminfo)
-    if (!kIsWeb && await File('/proc/meminfo').exists()) {
-      try {
-        final mem = <String, int>{};
-        for (final line in await File('/proc/meminfo').readAsLines()) {
-          final idx = line.indexOf(':');
-          if (idx <= 0) continue;
-          final key = line.substring(0, idx).trim();
-          final val = int.tryParse(
-            line.substring(idx + 1).trim().split(RegExp(r'\s+')).first,
-          );
-          if (val != null) mem[key] = val;
+    // 1. Main Storage (df -P -k /)
+    if (!kIsWeb) {
+      final dfRes = await _shell.runCapture('df', ['-P', '-k', '/']);
+      if (dfRes.exitCode == 0) {
+        final lines = (dfRes.stdout as String).split('\n');
+        if (lines.length >= 2) {
+          final parts = lines[1].trim().split(RegExp(r'\s+'));
+          if (parts.length >= 6) {
+            final totalKb = int.tryParse(parts[1]) ?? 0;
+            final usedKb = int.tryParse(parts[2]) ?? 0;
+            final availKb = int.tryParse(parts[3]) ?? 0;
+            final pct = int.tryParse(parts[4].replaceAll('%', '')) ?? 0;
+            final totalGiB = (totalKb / 1048576).toStringAsFixed(1);
+            final usedGiB = (usedKb / 1048576).toStringAsFixed(1);
+            final availGiB = (availKb / 1048576).toStringAsFixed(1);
+            checks.add(
+              SystemHealthCheckItem(
+                label: 'Storage',
+                summary:
+                    '$usedGiB GiB / $totalGiB GiB used · $availGiB GiB free ($pct%)',
+                level: pct >= 95
+                    ? HealthLevel.alert
+                    : pct >= 85
+                        ? HealthLevel.warn
+                        : HealthLevel.ok,
+              ),
+            );
+          }
         }
-        final total = mem['MemTotal'] ?? 1;
-        final avail = mem['MemAvailable'] ?? 0;
-        final freeRatio = avail / total;
-        final availGiB = (avail / 1048576).toStringAsFixed(1);
-        final swapTotal = mem['SwapTotal'] ?? 0;
-        final swapFree = mem['SwapFree'] ?? 0;
-        final swapUsed = ((swapTotal - swapFree) / 1048576).toStringAsFixed(1);
-        checks.add(
-          SystemHealthCheckItem(
-            label: 'Memory',
-            summary:
-                '${(freeRatio * 100).round()}% available ($availGiB GiB) · Swap $swapUsed GiB',
-            level: freeRatio < 0.10 ? HealthLevel.warn : HealthLevel.ok,
-          ),
-        );
-      } catch (_) {}
-    }
-
-    // 2. Systemd failed units (system & user)
-    for (final (label, args) in [
-      ('Systemd units', ['--failed', '--no-legend', '--plain', '--no-pager']),
-      (
-        'User units',
-        ['--user', '--failed', '--no-legend', '--plain', '--no-pager']
-      ),
-    ]) {
-      final res = await _shell.runCapture('systemctl', args);
-      if (res.exitCode == 0) {
-        final rows = (res.stdout as String)
-            .split('\n')
-            .map((e) => e.trim())
-            .where((e) => e.isNotEmpty)
-            .toList();
-        checks.add(
-          SystemHealthCheckItem(
-            label: label,
-            summary:
-                rows.isEmpty ? 'No failed units' : '${rows.length} failed unit(s)',
-            level: rows.isEmpty ? HealthLevel.ok : HealthLevel.warn,
-            details: rows,
-          ),
-        );
       }
     }
 
-    // 3. Boot journal errors
-    final jRes = await _shell.runCapture('journalctl', [
-      '--system',
-      '-b',
-      '--quiet',
-      '-p',
-      'err',
-      '-n',
-      '10',
-      '--no-pager',
-      '-o',
-      'cat',
-    ]);
-    if (jRes.exitCode == 0) {
-      final rows = (jRes.stdout as String)
-          .split('\n')
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty)
-          .toList();
-      checks.add(
-        SystemHealthCheckItem(
-          label: 'Boot journal',
-          summary: rows.isEmpty
-              ? 'No system error entries this boot'
-              : '${rows.length} error(s) in current boot',
-          level: rows.isEmpty ? HealthLevel.ok : HealthLevel.warn,
-          details: rows,
-        ),
-      );
-    }
-
-    // 4. Pacman DB consistency (pacman -Dkq)
+    // 2. Pacman DB consistency (pacman -Dkq)
     final dbRes = await _shell.runCapture('pacman', ['-Dkq']);
     if (dbRes.exitCode == 0) {
       checks.add(
@@ -668,26 +615,6 @@ class ArchMaintenanceService {
           ),
         );
       }
-    }
-
-    // 7. Arch security advisories (arch-audit -c, optional)
-    if (await _shell.commandExists('arch-audit')) {
-      final auditRes = await _shell.runCapture('arch-audit', ['-c']);
-      final rows = (auditRes.stdout as String)
-          .split('\n')
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty)
-          .toList();
-      checks.add(
-        SystemHealthCheckItem(
-          label: 'Arch advisories',
-          summary: rows.isEmpty
-              ? 'No vulnerable packages matched'
-              : '${rows.length} advisory match(es)',
-          level: rows.isEmpty ? HealthLevel.ok : HealthLevel.warn,
-          details: rows,
-        ),
-      );
     }
 
     return checks;

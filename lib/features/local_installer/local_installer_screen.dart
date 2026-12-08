@@ -1,11 +1,16 @@
+import 'dart:io';
+
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/services/settings_service.dart';
 import '../../core/services/shell_service.dart';
+import '../../core/utils/app_toast.dart';
 import '../../shared/widgets/app_button.dart';
 import '../../shared/widgets/local_icon_image.dart';
 import '../appimage/appimage_service.dart';
@@ -56,12 +61,9 @@ class _LocalInstallerScreenState extends ConsumerState<LocalInstallerScreen> {
 
     if (!lower.endsWith('.appimage') &&
         !TarballService.isSupportedArchive(filePath)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Unsupported file. Drop a .AppImage or .tar.gz / .tar.xz / .tar.zst archive.',
-          ),
-        ),
+      showAppToast(
+        context,
+        'Unsupported file. Drop a .AppImage or .tar.gz / .tar.xz / .tar.zst archive.',
       );
       return;
     }
@@ -99,7 +101,12 @@ class _LocalInstallerScreenState extends ConsumerState<LocalInstallerScreen> {
           _nameController.text = result.appName;
           _commentController.text = result.comment;
           _categoriesController.text = result.categories;
-          _execController.text = result.detectedExecutable ?? '';
+          _githubRepoController.clear();
+          final rawExec = result.detectedExecutable;
+          _execController.text = rawExec != null &&
+                  p.isWithin(result.extractedRoot, rawExec)
+              ? p.relative(rawExec, from: result.extractedRoot)
+              : (rawExec ?? '');
           _isInspecting = false;
         });
         shell.appendLog(
@@ -115,13 +122,37 @@ class _LocalInstallerScreenState extends ConsumerState<LocalInstallerScreen> {
     }
   }
 
+  static const MethodChannel _linuxPickerChannel =
+      MethodChannel('archdeck/file_picker');
+
   Future<void> _pickFile() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['AppImage', 'appimage', 'gz', 'xz', 'zst', 'bz2', 'tgz', 'txz', 'tar'],
-    );
-    final path = result?.files.single.path;
-    if (path != null) {
+    String? path;
+    if (!kIsWeb && Platform.isLinux) {
+      try {
+        path = await _linuxPickerChannel.invokeMethod<String>(
+          'pickLocalPackage',
+        );
+      } catch (_) {}
+    } else {
+      try {
+        final result = await FilePicker.platform.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: [
+            'AppImage',
+            'appimage',
+            'gz',
+            'xz',
+            'zst',
+            'bz2',
+            'tgz',
+            'txz',
+            'tar',
+          ],
+        );
+        path = result?.files.single.path;
+      } catch (_) {}
+    }
+    if (path != null && path.isNotEmpty) {
       await _handleFile(path);
     }
   }
@@ -146,11 +177,7 @@ class _LocalInstallerScreenState extends ConsumerState<LocalInstallerScreen> {
             );
       } else if (_tarballInspection != null) {
         if (_execController.text.trim().isEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Please specify the main executable path.'),
-            ),
-          );
+          showAppToast(context, 'Please specify the main executable path.');
           setState(() => _isInstalling = false);
           return;
         }
@@ -164,16 +191,14 @@ class _LocalInstallerScreenState extends ConsumerState<LocalInstallerScreen> {
                   ? 'Utility;'
                   : _categoriesController.text.trim(),
               createBinSymlink: _createSymlink,
+              githubRepo: _githubRepoController.text.trim(),
             );
       }
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '$appName integrated into ${settings.appImageDir} and KDE Application Menu!',
-          ),
-        ),
+      showAppToast(
+        context,
+        '$appName integrated into ${settings.appImageDir} and KDE Application Menu!',
       );
       setState(() {
         _appImageInspection = null;
@@ -183,9 +208,7 @@ class _LocalInstallerScreenState extends ConsumerState<LocalInstallerScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _isInstalling = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Installation failed: $e')),
-      );
+      showAppToast(context, 'Installation failed: $e');
     }
   }
 
@@ -310,11 +333,39 @@ class _LocalInstallerScreenState extends ConsumerState<LocalInstallerScreen> {
     );
   }
 
+  static const Map<String, String> _categoryOptions = {
+    'Utility;': 'Utility',
+    'Development;': 'Development',
+    'Network;': 'Internet',
+    'Graphics;': 'Graphics',
+    'AudioVideo;': 'Multimedia',
+    'Office;': 'Office',
+    'System;': 'System',
+    'Game;': 'Gaming',
+  };
+
+  Widget _buildFieldLabel(String text, ColorScheme scheme) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 2, bottom: 6),
+      child: Text(
+        text,
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              color: scheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
+      ),
+    );
+  }
+
   Widget _buildInspectionForm(ColorScheme scheme) {
     final isAppImage = _appImageInspection != null;
     final iconPath = isAppImage
         ? _appImageInspection!.extractedIconPath
         : _tarballInspection!.detectedIcon;
+
+    final currentCategory = _categoryOptions.containsKey(_categoriesController.text.trim())
+        ? _categoriesController.text.trim()
+        : 'Utility;';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -322,23 +373,27 @@ class _LocalInstallerScreenState extends ConsumerState<LocalInstallerScreen> {
         Row(
           children: [
             _buildIconPreview(iconPath, scheme),
-            const SizedBox(width: 16),
+            const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    isAppImage ? 'AppImage Ready' : 'Tarball Archive Ready',
+                    _nameController.text.trim().isNotEmpty
+                        ? _nameController.text.trim()
+                        : (isAppImage ? 'AppImage Ready' : 'Archive Ready'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: Theme.of(context)
                         .textTheme
                         .titleLarge
                         ?.copyWith(fontWeight: FontWeight.w700),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 2),
                   Text(
-                    p.basename(isAppImage
-                        ? _appImageInspection!.sourcePath
-                        : _tarballInspection!.sourcePath),
+                    '${isAppImage ? 'AppImage' : 'Archive'} · ${p.basename(isAppImage ? _appImageInspection!.sourcePath : _tarballInspection!.sourcePath)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: Theme.of(context)
                         .textTheme
                         .bodySmall
@@ -360,65 +415,93 @@ class _LocalInstallerScreenState extends ConsumerState<LocalInstallerScreen> {
           ],
         ),
         const SizedBox(height: 20),
+        _buildFieldLabel('Application Name', scheme),
         TextField(
           controller: _nameController,
+          onChanged: (_) => setState(() {}),
           decoration: const InputDecoration(
-            labelText: 'Application Name',
-            prefixIcon: Icon(Icons.badge_outlined),
+            hintText: 'e.g. Postman',
+            prefixIcon: Icon(Icons.badge_outlined, size: 20),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
+        _buildFieldLabel('Description (optional)', scheme),
         TextField(
           controller: _commentController,
           decoration: const InputDecoration(
-            labelText: 'Description / Comment',
-            prefixIcon: Icon(Icons.notes_rounded),
+            hintText: 'Short summary for the application menu',
+            prefixIcon: Icon(Icons.notes_rounded, size: 20),
           ),
         ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _categoriesController,
+        const SizedBox(height: 14),
+        _buildFieldLabel('Category', scheme),
+        DropdownButtonFormField<String>(
+          initialValue: currentCategory,
           decoration: const InputDecoration(
-            labelText: 'Freedesktop Categories',
-            hintText: 'Utility;Development;',
-            prefixIcon: Icon(Icons.category_outlined),
+            prefixIcon: Icon(Icons.category_outlined, size: 20),
           ),
+          items: _categoryOptions.entries
+              .map(
+                (e) => DropdownMenuItem<String>(
+                  value: e.key,
+                  child: Text(e.value),
+                ),
+              )
+              .toList(),
+          onChanged: (val) {
+            if (val != null) {
+              setState(() => _categoriesController.text = val);
+            }
+          },
         ),
-        const SizedBox(height: 12),
-        if (isAppImage)
-          TextField(
-            controller: _githubRepoController,
-            decoration: const InputDecoration(
-              labelText: 'GitHub Repo for Auto-Updates (optional)',
-              hintText: 'owner/repo (e.g. obsidianmd/obsidian-releases)',
-              prefixIcon: Icon(Icons.sync_rounded),
-            ),
-          )
-        else ...[
+        const SizedBox(height: 14),
+        if (!isAppImage) ...[
+          _buildFieldLabel('Main Executable', scheme),
           TextField(
             controller: _execController,
             decoration: const InputDecoration(
-              labelText: 'Detected Main Executable',
-              prefixIcon: Icon(Icons.terminal_rounded),
+              hintText: 'Relative path inside archive',
+              prefixIcon: Icon(Icons.terminal_rounded, size: 20),
             ),
           ),
-          const SizedBox(height: 8),
-          SwitchListTile(
-            value: _createSymlink,
-            onChanged: (v) => setState(() => _createSymlink = v),
-            title: const Text('Create CLI symlink in ~/.local/bin'),
-            contentPadding: EdgeInsets.zero,
+          const SizedBox(height: 14),
+          Material(
+            color: scheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(12),
+            clipBehavior: Clip.antiAlias,
+            child: SwitchListTile(
+              value: _createSymlink,
+              onChanged: (v) => setState(() => _createSymlink = v),
+              title: const Text('Add CLI command to ~/.local/bin'),
+              subtitle: Text(
+                'Launch from terminal using the app name',
+                style: Theme.of(context)
+                    .textTheme
+                    .bodySmall
+                    ?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+            ),
           ),
+          const SizedBox(height: 14),
         ],
+        _buildFieldLabel('GitHub Repo for Updates (optional)', scheme),
+        TextField(
+          controller: _githubRepoController,
+          decoration: const InputDecoration(
+            hintText: 'owner/repo (e.g. obsidianmd/obsidian-releases)',
+            prefixIcon: Icon(Icons.sync_rounded, size: 20),
+          ),
+        ),
         const SizedBox(height: 20),
         AppButton(
-          label: _isInstalling
-              ? 'Integrating Application...'
-              : 'Integrate & Create Desktop Entry',
-          icon: Icons.install_desktop_rounded,
+          label: _isInstalling ? 'Installing...' : 'Install Application',
+          icon: Icons.download_rounded,
           isLoading: _isInstalling,
+          isPill: true,
           expanded: true,
-          padding: const EdgeInsets.symmetric(vertical: 16),
+          padding: const EdgeInsets.symmetric(vertical: 14),
           onPressed: _install,
         ),
       ],
@@ -436,6 +519,175 @@ class _LocalInstallerScreenState extends ConsumerState<LocalInstallerScreen> {
         borderRadius: BorderRadius.circular(12),
       ),
       child: Icon(Icons.apps_rounded, size: 30, color: scheme.primary),
+    );
+  }
+}
+
+/// Built-in Material 3 file browser fallback when `zenity` / `kdialog` is absent.
+class _LocalFileBrowserDialog extends StatefulWidget {
+  const _LocalFileBrowserDialog();
+
+  @override
+  State<_LocalFileBrowserDialog> createState() =>
+      _LocalFileBrowserDialogState();
+}
+
+class _LocalFileBrowserDialogState extends State<_LocalFileBrowserDialog> {
+  late Directory _currentDir;
+  List<FileSystemEntity> _entries = const [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    final home = Platform.environment['HOME'] ?? '/';
+    final downloads = Directory(p.join(home, 'Downloads'));
+    _currentDir = downloads.existsSync() ? downloads : Directory(home);
+    _loadDir();
+  }
+
+  Future<void> _loadDir() async {
+    setState(() => _loading = true);
+    final dirs = <Directory>[];
+    final files = <File>[];
+
+    try {
+      await for (final e in _currentDir.list(followLinks: false)) {
+        final name = p.basename(e.path);
+        if (name.startsWith('.')) continue;
+        if (e is Directory) {
+          dirs.add(e);
+        } else if (e is File) {
+          final lower = name.toLowerCase();
+          if (lower.endsWith('.appimage') ||
+              TarballService.isSupportedArchive(e.path)) {
+            files.add(e);
+          }
+        }
+      }
+    } catch (_) {}
+
+    dirs.sort((a, b) => p.basename(a.path).compareTo(p.basename(b.path)));
+    files.sort((a, b) => p.basename(a.path).compareTo(p.basename(b.path)));
+
+    if (!mounted) return;
+    setState(() {
+      _entries = [...dirs, ...files];
+      _loading = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final parent = _currentDir.parent;
+    final canGoUp = parent.path != _currentDir.path;
+
+    return Dialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560, maxHeight: 480),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.folder_open_rounded, color: scheme.primary),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Select AppImage or Archive',
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Close',
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Parent Folder',
+                    icon: const Icon(Icons.arrow_upward_rounded, size: 18),
+                    onPressed: canGoUp
+                        ? () {
+                            _currentDir = parent;
+                            _loadDir();
+                          }
+                        : null,
+                  ),
+                  Expanded(
+                    child: Text(
+                      _currentDir.path,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                    ),
+                  ),
+                ],
+              ),
+              const Divider(height: 12),
+              Expanded(
+                child: _loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : _entries.isEmpty
+                        ? Center(
+                            child: Text(
+                              'No .AppImage or .tar.* files in this folder',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodyMedium
+                                  ?.copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                          )
+                        : ListView.builder(
+                            itemCount: _entries.length,
+                            itemBuilder: (ctx, i) {
+                              final entity = _entries[i];
+                              final isDir = entity is Directory;
+                              final name = p.basename(entity.path);
+                              return ListTile(
+                                dense: true,
+                                leading: Icon(
+                                  isDir
+                                      ? Icons.folder_outlined
+                                      : Icons.insert_drive_file_outlined,
+                                  color: isDir
+                                      ? scheme.primary
+                                      : scheme.secondary,
+                                ),
+                                title: Text(
+                                  name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                onTap: () {
+                                  if (isDir) {
+                                    _currentDir = entity;
+                                    _loadDir();
+                                  } else {
+                                    Navigator.of(context).pop(entity.path);
+                                  }
+                                },
+                              );
+                            },
+                          ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

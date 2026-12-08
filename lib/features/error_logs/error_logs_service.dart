@@ -213,6 +213,16 @@ class ErrorLogsService {
       label: 'Restarting $unit',
     );
   }
+
+  /// Clears a failed/stale systemd unit state (`systemctl reset-failed`).
+  Future<int> resetFailedUnit(String unit, {bool isUser = false}) async {
+    final res = await _shell.runCapture(
+      'systemctl',
+      [if (isUser) '--user', 'reset-failed', unit],
+      usePkexec: !isUser,
+    );
+    return res.exitCode;
+  }
 }
 
 final errorLogsServiceProvider = Provider<ErrorLogsService>((ref) {

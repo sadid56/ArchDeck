@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../utils/desktop_entry_helper.dart';
 import 'settings_service.dart';
 
 /// Handles XDG Autostart (`~/.config/autostart/archdeck.desktop`),
@@ -104,6 +105,61 @@ X-KDE-autostart-after=panel
     } catch (_) {}
   }
 
+  /// Ensures `~/.local/share/applications/com.example.archdeck.desktop` and
+  /// hicolor icons are installed so Wayland compositors (e.g. KDE Plasma)
+  /// display the ArchDeck brand icon in the taskbar and titlebar.
+  static Future<void> ensureLinuxDesktopIntegration() async {
+    if (kIsWeb || !Platform.isLinux) return;
+    try {
+      final home = DesktopEntryHelper.homeDir;
+      final exePath = Platform.resolvedExecutable;
+      final exeDir = p.dirname(exePath);
+      final assetsDir = p.join(exeDir, 'data', 'flutter_assets', 'assets', 'icon');
+
+      final pngSrc = File(p.join(assetsDir, 'archdeck_icon.png'));
+      final svgSrc = File(p.join(assetsDir, 'archdeck_icon.svg'));
+
+      if (await pngSrc.exists()) {
+        final pngDir = Directory(p.join(home, '.local', 'share', 'icons', 'hicolor', '256x256', 'apps'));
+        await pngDir.create(recursive: true);
+        await pngSrc.copy(p.join(pngDir.path, 'com.example.archdeck.png'));
+        await pngSrc.copy(p.join(pngDir.path, 'archdeck.png'));
+      }
+      if (await svgSrc.exists()) {
+        final svgDir = Directory(p.join(home, '.local', 'share', 'icons', 'hicolor', 'scalable', 'apps'));
+        await svgDir.create(recursive: true);
+        await svgSrc.copy(p.join(svgDir.path, 'com.example.archdeck.svg'));
+        await svgSrc.copy(p.join(svgDir.path, 'archdeck.svg'));
+      }
+
+      final appsDir = Directory(DesktopEntryHelper.applicationsDir);
+      await appsDir.create(recursive: true);
+      final desktopFile = File(p.join(appsDir.path, 'com.example.archdeck.desktop'));
+      final quotedExec = exePath.contains(' ') ? '"$exePath"' : exePath;
+      await desktopFile.writeAsString('''
+[Desktop Entry]
+Type=Application
+Name=ArchDeck
+Comment=Unified Package & Application Manager
+Exec=$quotedExec
+Icon=com.example.archdeck
+Terminal=false
+Categories=System;PackageManager;
+StartupNotify=true
+StartupWMClass=com.example.archdeck
+''');
+
+      try {
+        await Process.run('gtk-update-icon-cache', [
+          '-f',
+          '-t',
+          p.join(home, '.local', 'share', 'icons', 'hicolor'),
+        ]);
+      } catch (_) {}
+      await DesktopEntryHelper.refreshDesktopDatabase();
+    } catch (_) {}
+  }
+
   /// Initializes `window_manager` and `tray_manager` on desktop platforms.
   Future<void> init({
     required bool startMinimized,
@@ -116,6 +172,9 @@ X-KDE-autostart-after=panel
     _onCheckUpdates = onCheckUpdates;
 
     try {
+      if (Platform.isLinux) {
+        await ensureLinuxDesktopIntegration();
+      }
       await windowManager.ensureInitialized();
       windowManager.addListener(this);
       trayManager.addListener(this);
@@ -156,11 +215,6 @@ X-KDE-autostart-after=panel
   Future<void> _enableTray(int updateCount) async {
     try {
       await trayManager.setIcon('assets/icon/archdeck_icon.png');
-      await trayManager.setToolTip(
-        updateCount > 0
-            ? 'ArchDeck — $updateCount updates available'
-            : 'ArchDeck — System up to date',
-      );
       await trayManager.setContextMenu(
         Menu(
           items: [
@@ -176,6 +230,15 @@ X-KDE-autostart-after=panel
           ],
         ),
       );
+      if (!Platform.isLinux) {
+        try {
+          await trayManager.setToolTip(
+            updateCount > 0
+                ? 'ArchDeck — $updateCount updates available'
+                : 'ArchDeck — System up to date',
+          );
+        } catch (_) {}
+      }
     } catch (_) {}
   }
 

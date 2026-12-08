@@ -1,8 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive_io.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../../core/models/package_item.dart';
@@ -289,13 +291,13 @@ class TarballService {
       }
 
       if (lower.endsWith('.svg')) {
-        score += 160; // Vector SVG preferred
+        score += 90;
       } else if (lower.endsWith('.png')) {
         final dims = await _readPngDimensions(entity);
         if (dims != null) {
           final (w, h) = dims;
           if (w == h && w >= 48) {
-            score += w.clamp(48, 512) ~/ 2; // Up to +256 for 512x512 square PNG
+            score += 180 + (w.clamp(48, 512) ~/ 2);
           } else if (w != h) {
             score -= 40; // Non-square PNGs are often banners/screenshots
           }
@@ -337,87 +339,107 @@ class TarballService {
     String comment = '',
     String categories = 'Utility;',
     bool createBinSymlink = true,
+    String? githubRepo,
+    String version = 'local',
   }) async {
-    final slug = DesktopEntryHelper.slugify(appName);
-    final targetDir = p.join(installBaseDir, slug);
-
-    final targetDirObj = Directory(targetDir);
-    if (await targetDirObj.exists()) {
-      await targetDirObj.delete(recursive: true);
-    }
-    await Directory(installBaseDir).create(recursive: true);
-
-    _shell.appendLog('Installing extracted files to $targetDir...');
-    await _copyDirectory(Directory(inspection.extractedRoot), targetDirObj);
-
-    // Resolve final executable path inside targetDir
-    final relExec = p.isWithin(inspection.extractedRoot, executableRelativeOrAbs)
-        ? p.relative(executableRelativeOrAbs, from: inspection.extractedRoot)
-        : p.basename(executableRelativeOrAbs);
-    final finalExecPath = p.join(targetDir, relExec);
-    await Process.run('chmod', ['+x', finalExecPath]);
-
-    // Optional symlink in ~/.local/bin
-    String? symlinkPath;
-    if (createBinSymlink) {
-      final binDir = Directory(DesktopEntryHelper.localBinDir);
-      if (!await binDir.exists()) {
-        await binDir.create(recursive: true);
-      }
-      symlinkPath = p.join(DesktopEntryHelper.localBinDir, slug);
-      final link = Link(symlinkPath);
-      if (await link.exists()) await link.delete();
-      await link.create(finalExecPath);
-      _shell.appendLog('Linked binary to $symlinkPath');
-    }
-
-    // Install icon
-    String? installedIconPath;
-    if (inspection.detectedIcon != null &&
-        await File(inspection.detectedIcon!).exists()) {
-      final iconsDir = Directory(DesktopEntryHelper.iconsDir);
-      if (!await iconsDir.exists()) {
-        await iconsDir.create(recursive: true);
-      }
-      final ext = p.extension(inspection.detectedIcon!).toLowerCase();
-      installedIconPath = p.join(DesktopEntryHelper.iconsDir, '$slug$ext');
-      await File(inspection.detectedIcon!).copy(installedIconPath);
-      _shell.appendLog('Installed icon to $installedIconPath');
-    }
-
-    final desktopPath = await DesktopEntryHelper.createDesktopEntry(
-      appName: appName,
-      execPath: finalExecPath,
-      iconPath: installedIconPath,
-      comment: comment,
-      categories: categories,
-      customSlug: 'archdeck-$slug',
-    );
-    _shell.appendLog('Created desktop entry: $desktopPath');
-
-    // Cleanup temp directory
+    _shell.startTask('Installing $appName (Archive)');
     try {
-      final temp = Directory(inspection.tempDir);
-      if (await temp.exists()) await temp.delete(recursive: true);
-    } catch (_) {}
+      final slug = DesktopEntryHelper.slugify(appName);
+      final targetDir = p.join(installBaseDir, slug);
 
-    final record = LocalAppRecord(
-      id: 'tarball:$slug',
-      name: appName,
-      source: PackageSource.tarball,
-      version: 'local',
-      installPath: targetDir,
-      execPath: finalExecPath,
-      installedAt: DateTime.now(),
-      description: comment,
-      iconPath: installedIconPath,
-      desktopFilePath: desktopPath,
-      symlinkPath: symlinkPath,
-    );
+      final targetDirObj = Directory(targetDir);
+      if (await targetDirObj.exists()) {
+        await targetDirObj.delete(recursive: true);
+      }
+      await Directory(installBaseDir).create(recursive: true);
 
-    await _store.upsert(record);
-    _shell.appendLog('✓ $appName installed from tarball!', isCommand: true);
-    return record;
+      _shell.updateTaskProgress(0.25, progressLabel: 'Copying extracted files');
+      _shell.appendLog('Installing extracted files to $targetDir...');
+      await _copyDirectory(Directory(inspection.extractedRoot), targetDirObj);
+
+      // Resolve final executable path inside targetDir
+      final relExec = p.isAbsolute(executableRelativeOrAbs)
+          ? (p.isWithin(inspection.extractedRoot, executableRelativeOrAbs)
+              ? p.relative(executableRelativeOrAbs,
+                  from: inspection.extractedRoot)
+              : p.basename(executableRelativeOrAbs))
+          : executableRelativeOrAbs;
+      final finalExecPath = p.join(targetDir, relExec);
+      await Process.run('chmod', ['+x', finalExecPath]);
+
+      _shell.updateTaskProgress(0.6, progressLabel: 'Linking binary & icon');
+
+      // Optional symlink in ~/.local/bin
+      String? symlinkPath;
+      if (createBinSymlink) {
+        final binDir = Directory(DesktopEntryHelper.localBinDir);
+        if (!await binDir.exists()) {
+          await binDir.create(recursive: true);
+        }
+        symlinkPath = p.join(DesktopEntryHelper.localBinDir, slug);
+        final link = Link(symlinkPath);
+        if (await link.exists()) await link.delete();
+        await link.create(finalExecPath);
+        _shell.appendLog('Linked binary to $symlinkPath');
+      }
+
+      // Install icon
+      String? installedIconPath;
+      if (inspection.detectedIcon != null &&
+          await File(inspection.detectedIcon!).exists()) {
+        final iconsDir = Directory(DesktopEntryHelper.iconsDir);
+        if (!await iconsDir.exists()) {
+          await iconsDir.create(recursive: true);
+        }
+        final ext = p.extension(inspection.detectedIcon!).toLowerCase();
+        installedIconPath = p.join(DesktopEntryHelper.iconsDir, '$slug$ext');
+        await File(inspection.detectedIcon!).copy(installedIconPath);
+        _shell.appendLog('Installed icon to $installedIconPath');
+      }
+
+      _shell.updateTaskProgress(0.85, progressLabel: 'Creating desktop entry');
+      final desktopPath = await DesktopEntryHelper.createDesktopEntry(
+        appName: appName,
+        execPath: finalExecPath,
+        iconPath: installedIconPath,
+        comment: comment,
+        categories: categories,
+        customSlug: 'archdeck-$slug',
+      );
+      _shell.appendLog('Created desktop entry: $desktopPath');
+
+      // Cleanup temp directory
+      try {
+        final temp = Directory(inspection.tempDir);
+        if (await temp.exists()) await temp.delete(recursive: true);
+      } catch (_) {}
+
+      final record = LocalAppRecord(
+        id: 'tarball:$slug',
+        name: appName,
+        source: PackageSource.tarball,
+        version: version,
+        installPath: targetDir,
+        execPath: finalExecPath,
+        installedAt: DateTime.now(),
+        description: comment,
+        iconPath: installedIconPath,
+        desktopFilePath: desktopPath,
+        symlinkPath: symlinkPath,
+        githubRepo: githubRepo?.trim().isNotEmpty == true
+            ? _normalizeGithubRepo(githubRepo!.trim())
+            : null,
+      );
+
+      await _store.upsert(record);
+      _shell.appendLog('✓ $appName installed from tarball!', isCommand: true);
+      _shell.finishTask(success: true);
+      return record;
+    } catch (e) {
+      _shell.appendLog('✗ Archive installation failed: $e', isError: true);
+      _shell.finishTask(success: false);
+      rethrow;
+    }
   }
 
   Future<void> _copyDirectory(Directory source, Directory destination) async {
@@ -432,6 +454,185 @@ class TarballService {
         final target = await entity.target();
         await Link(newPath).create(target);
       }
+    }
+  }
+
+  String _normalizeGithubRepo(String input) {
+    final cleaned = input
+        .replaceFirst(RegExp(r'^https?://github\.com/'), '')
+        .replaceAll(RegExp(r'^/+|/+$'), '');
+    final parts = cleaned.split('/');
+    if (parts.length >= 2) {
+      return '${parts[0]}/${parts[1]}';
+    }
+    return cleaned;
+  }
+
+  /// Checks GitHub Releases API for updates on Tarball apps with [githubRepo].
+  Future<List<UpdateItem>> checkUpdates() async {
+    final all = await _store.loadAll();
+    final tarballs = all
+        .where((e) =>
+            e.source == PackageSource.tarball &&
+            e.githubRepo != null &&
+            e.githubRepo!.contains('/'))
+        .toList();
+
+    final updates = <UpdateItem>[];
+    for (final app in tarballs) {
+      try {
+        final uri = Uri.parse(
+          'https://api.github.com/repos/${app.githubRepo}/releases/latest',
+        );
+        final res = await http.get(
+          uri,
+          headers: {'Accept': 'application/vnd.github+json'},
+        ).timeout(const Duration(seconds: 10));
+        if (res.statusCode != 200) continue;
+
+        final json = jsonDecode(res.body) as Map<String, dynamic>;
+        final tagName = (json['tag_name'] as String? ?? '').trim();
+        if (tagName.isEmpty || tagName == app.version) continue;
+
+        final assets = json['assets'] as List<dynamic>? ?? [];
+        String? downloadUrl;
+        for (final asset in assets.whereType<Map<String, dynamic>>()) {
+          final name = (asset['name'] as String? ?? '').toLowerCase();
+          final isLinuxAsset = name.contains('linux') ||
+              (!name.contains('darwin') &&
+                  !name.contains('macos') &&
+                  !name.contains('osx') &&
+                  !name.contains('win32') &&
+                  !name.contains('win64') &&
+                  !name.contains('windows'));
+          if (isSupportedArchive(name) &&
+              isLinuxAsset &&
+              (name.contains('x86_64') ||
+                  name.contains('amd64') ||
+                  name.contains('x64') ||
+                  (!name.contains('arm') && !name.contains('aarch64')))) {
+            downloadUrl = asset['browser_download_url'] as String?;
+            break;
+          }
+        }
+
+        if (downloadUrl != null) {
+          updates.add(
+            UpdateItem(
+              id: app.id,
+              name: app.name,
+              currentVersion: app.version,
+              newVersion: tagName,
+              source: PackageSource.tarball,
+              repository: app.githubRepo,
+              downloadUrl: downloadUrl,
+            ),
+          );
+        }
+      } catch (_) {}
+    }
+    return updates;
+  }
+
+  /// Downloads, extracts, and replaces an existing Tarball app from GitHub.
+  Future<bool> updateFromGitHub(UpdateItem update) async {
+    if (update.downloadUrl == null) return false;
+    final all = await _store.loadAll();
+    final record = all.where((e) => e.id == update.id).firstOrNull;
+    if (record == null) return false;
+
+    _shell.startTask('Updating ${update.name} (${update.newVersion})');
+    Directory? tmpDir;
+    try {
+      _shell.updateTaskProgress(0.2, progressLabel: 'Downloading archive...');
+      final res = await http.get(Uri.parse(update.downloadUrl!));
+      if (res.statusCode != 200) {
+        _shell.appendLog(
+          'Download failed with HTTP ${res.statusCode}',
+          isError: true,
+        );
+        _shell.finishTask(success: false);
+        return false;
+      }
+
+      tmpDir = Directory(
+        '/tmp/archdeck_tarball_upd_${DateTime.now().millisecondsSinceEpoch}',
+      );
+      await tmpDir.create(recursive: true);
+
+      final urlFileName =
+          p.basename(Uri.parse(update.downloadUrl!).path);
+      final archiveFile = File(p.join(tmpDir.path, urlFileName));
+      await archiveFile.writeAsBytes(res.bodyBytes);
+
+      _shell.updateTaskProgress(0.55, progressLabel: 'Extracting archive...');
+      final inspection = await inspect(archiveFile.path);
+
+      final targetDirObj = Directory(record.installPath);
+      if (await targetDirObj.exists()) {
+        await targetDirObj.delete(recursive: true);
+      }
+
+      _shell.updateTaskProgress(0.8, progressLabel: 'Installing files...');
+      await _copyDirectory(Directory(inspection.extractedRoot), targetDirObj);
+
+      final relExec = p.isWithin(record.installPath, record.execPath)
+          ? p.relative(record.execPath, from: record.installPath)
+          : p.basename(record.execPath);
+      final finalExecPath = File(p.join(record.installPath, relExec)).existsSync()
+          ? p.join(record.installPath, relExec)
+          : (inspection.detectedExecutable != null
+              ? p.join(
+                  record.installPath,
+                  p.relative(inspection.detectedExecutable!,
+                      from: inspection.extractedRoot),
+                )
+              : record.execPath);
+      await Process.run('chmod', ['+x', finalExecPath]);
+
+      if (record.symlinkPath != null && finalExecPath != record.execPath) {
+        try {
+          final link = Link(record.symlinkPath!);
+          if (await link.exists()) await link.delete();
+          await link.create(finalExecPath);
+        } catch (_) {}
+      }
+
+      final updated = LocalAppRecord(
+        id: record.id,
+        name: record.name,
+        source: record.source,
+        version: update.newVersion,
+        installPath: record.installPath,
+        execPath: finalExecPath,
+        installedAt: DateTime.now(),
+        description: record.description,
+        iconPath: record.iconPath,
+        desktopFilePath: record.desktopFilePath,
+        symlinkPath: record.symlinkPath,
+        githubRepo: record.githubRepo,
+      );
+      await _store.upsert(updated);
+      try {
+        await Directory(inspection.tempDir).delete(recursive: true);
+      } catch (_) {}
+
+      _shell.appendLog(
+        '✓ Updated ${record.name} to ${update.newVersion}',
+        isCommand: true,
+      );
+      _shell.finishTask(success: true);
+      return true;
+    } catch (e) {
+      _shell.appendLog('Update failed: $e', isError: true);
+      _shell.finishTask(success: false);
+      return false;
+    } finally {
+      try {
+        if (tmpDir != null && await tmpDir.exists()) {
+          await tmpDir.delete(recursive: true);
+        }
+      } catch (_) {}
     }
   }
 }
