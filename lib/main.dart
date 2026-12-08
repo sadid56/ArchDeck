@@ -5,6 +5,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'core/services/desktop_integration_service.dart';
 import 'core/services/settings_service.dart';
 import 'core/theme/app_theme.dart';
+import 'features/error_logs/error_logs_screen.dart';
 import 'features/explore/explore_screen.dart';
 import 'features/installed/installed_screen.dart';
 import 'features/kde_widgets/kde_widgets_service.dart';
@@ -102,6 +103,7 @@ class _ArchDeckShellState extends ConsumerState<ArchDeckShell> {
       if (hasKde) const WidgetsScreen(),
       const UpdatesScreen(),
       const MaintenanceScreen(),
+      const ErrorLogsScreen(),
       const SettingsScreen(),
     ];
 
@@ -137,6 +139,11 @@ class _ArchDeckShellState extends ConsumerState<ArchDeckShell> {
         label: 'Maintenance',
         icon: Icons.cleaning_services_outlined,
         selectedIcon: Icons.cleaning_services_rounded,
+      ),
+      const _NavItemSpec(
+        label: 'Error Logs',
+        icon: Icons.receipt_long_outlined,
+        selectedIcon: Icons.receipt_long_rounded,
       ),
       const _NavItemSpec(
         label: 'Settings',
@@ -240,8 +247,8 @@ class _DesktopSidebar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final splitIndex =
-        items.length - 3; // Updates, Maintenance & Settings under SYSTEM
+    final splitIndex = items.length -
+        4; // Updates, Maintenance, Error Logs & Settings under SYSTEM
 
     return Container(
       width: 256,

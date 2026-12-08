@@ -7,6 +7,7 @@ import 'package:archdeck/core/models/package_item.dart';
 import 'package:archdeck/core/services/desktop_integration_service.dart';
 import 'package:archdeck/core/services/settings_service.dart';
 import 'package:archdeck/core/services/shell_service.dart';
+import 'package:archdeck/features/error_logs/error_logs_service.dart';
 import 'package:archdeck/features/explore/package_repository.dart';
 import 'package:archdeck/features/firmware/firmware_service.dart';
 import 'package:archdeck/features/flatpak/flatpak_service.dart';
@@ -200,6 +201,22 @@ class FakeShellService extends ShellService {
         '',
       );
     }
+    if (key == 'systemctl --failed --no-legend --plain --no-pager') {
+      return ProcessResult(
+        0,
+        0,
+        'bluetooth.service loaded failed failed Bluetooth service\n',
+        '',
+      );
+    }
+    if (executable == 'journalctl' && arguments.contains('-o')) {
+      return ProcessResult(
+        0,
+        0,
+        '{"__REALTIME_TIMESTAMP":"1700000000000000","_SYSTEMD_UNIT":"bluetooth.service","MESSAGE":"Failed to start Bluetooth","PRIORITY":"3"}\n',
+        '',
+      );
+    }
 
     return ProcessResult(0, 0, '', '');
   }
@@ -352,6 +369,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('Orphan & Unused Packages'), findsOneWidget);
     expect(find.text('Flatpak Unused Runtimes'), findsOneWidget);
+
+    await tester.tap(find.text('Error Logs'));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('System Errors'), findsOneWidget);
 
     await tester.tap(find.text('Settings'));
     await tester.pump(const Duration(milliseconds: 200));
@@ -654,5 +675,41 @@ void main() {
       ['-f', '/etc/pacman.conf.pacnew'],
     );
     expect(shell.streamingCalls.last.usePkexec, isTrue);
+  });
+
+  test('Virtual Error Logs (systemctl & journalctl) work', () async {
+    final shell = FakeShellService();
+    final errLogs = ErrorLogsService(shell);
+
+    final failed = await errLogs.listFailedServices();
+    expect(failed.length, 1);
+    expect(failed.first.unit, 'bluetooth.service');
+    expect(failed.first.isUser, isFalse);
+
+    final journal = await errLogs.fetchJournalLogs(LogScope.system);
+    expect(journal.length, 1);
+    expect(journal.first.unit, 'bluetooth.service');
+    expect(journal.first.message, 'Failed to start Bluetooth');
+    expect(journal.first.severity, ErrorSeverity.important);
+    expect(
+      SystemLogEntry.classifySeverity(
+        priority: 3,
+        unit: 'kernel',
+        message: 'ACPI BIOS Error (bug): Could not resolve symbol',
+      ),
+      ErrorSeverity.ignorable,
+    );
+
+    await errLogs.restartUnit('bluetooth.service', isUser: false);
+    expect(shell.streamingCalls.last.executable, 'systemctl');
+    expect(shell.streamingCalls.last.arguments, ['restart', 'bluetooth.service']);
+    expect(shell.streamingCalls.last.usePkexec, isTrue);
+
+    await errLogs.restartUnit('pipewire.service', isUser: true);
+    expect(
+      shell.streamingCalls.last.arguments,
+      ['--user', 'restart', 'pipewire.service'],
+    );
+    expect(shell.streamingCalls.last.usePkexec, isFalse);
   });
 }

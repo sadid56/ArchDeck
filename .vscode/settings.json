@@ -2,6 +2,7 @@
   "cSpell.words": [
     "appimage",
     "archdeck",
+    "btrfs",
     "crashpad",
     "Deprioritize",
     "detailpage",
@@ -21,8 +22,10 @@
     "pkexec",
     "pkgbay",
     "Plasmoid",
+    "Polkit",
     "prefs",
     "Qdtq",
+    "Snapcraft",
     "tzst"
   ]
 }
