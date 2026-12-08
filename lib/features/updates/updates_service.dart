@@ -1,0 +1,136 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/models/package_item.dart';
+import '../../core/services/settings_service.dart';
+import '../appimage/appimage_service.dart';
+import '../flatpak/flatpak_service.dart';
+import '../pacman_aur/pacman_aur_service.dart';
+import '../snap/snap_service.dart';
+
+class UpdatesState {
+  const UpdatesState({
+    this.updates = const [],
+    this.isChecking = false,
+    this.isUpdating = false,
+    this.lastChecked,
+    this.error,
+  });
+
+  final List<UpdateItem> updates;
+  final bool isChecking;
+  final bool isUpdating;
+  final DateTime? lastChecked;
+  final String? error;
+
+  UpdatesState copyWith({
+    List<UpdateItem>? updates,
+    bool? isChecking,
+    bool? isUpdating,
+    DateTime? lastChecked,
+    String? error,
+  }) {
+    return UpdatesState(
+      updates: updates ?? this.updates,
+      isChecking: isChecking ?? this.isChecking,
+      isUpdating: isUpdating ?? this.isUpdating,
+      lastChecked: lastChecked ?? this.lastChecked,
+      error: error,
+    );
+  }
+}
+
+class UpdatesNotifier extends StateNotifier<UpdatesState> {
+  UpdatesNotifier(this._ref) : super(const UpdatesState());
+
+  final Ref _ref;
+
+  Future<void> checkAll() async {
+    state = state.copyWith(isChecking: true, error: null);
+    try {
+      final pacmanAur = _ref.read(pacmanAurServiceProvider);
+      final flatpak = _ref.read(flatpakServiceProvider);
+      final snap = _ref.read(snapServiceProvider);
+      final appImage = _ref.read(appImageServiceProvider);
+      final settings = _ref.read(settingsProvider);
+
+      final results = await Future.wait([
+        pacmanAur.checkPacmanUpdates(),
+        pacmanAur.checkAurUpdates(settings.aurHelper),
+        flatpak.checkUpdates(),
+        snap.checkUpdates(),
+        appImage.checkUpdates(),
+      ]);
+
+      final all = results.expand((e) => e).toList();
+      state = state.copyWith(
+        updates: all,
+        isChecking: false,
+        lastChecked: DateTime.now(),
+      );
+    } catch (e) {
+      state = state.copyWith(
+        isChecking: false,
+        error: e.toString(),
+      );
+    }
+  }
+
+  /// Performs a safe unified upgrade across all sources:
+  /// 1. Full system upgrade (`pkexec pacman -Syu --noconfirm`) — never partial!
+  /// 2. AUR upgrade (`paru -Sua` / `yay -Sua`)
+  /// 3. Flatpak update (`flatpak update -y`)
+  /// 4. GitHub AppImage updates
+  Future<void> updateAll() async {
+    if (state.isUpdating) return;
+    state = state.copyWith(isUpdating: true);
+
+    final pacmanAur = _ref.read(pacmanAurServiceProvider);
+    final flatpak = _ref.read(flatpakServiceProvider);
+    final snap = _ref.read(snapServiceProvider);
+    final appImage = _ref.read(appImageServiceProvider);
+    final settings = _ref.read(settingsProvider);
+
+    final hasPacmanOrChaotic = state.updates.any((u) =>
+        u.source == PackageSource.pacman ||
+        u.source == PackageSource.chaoticAur);
+    final hasAur = state.updates.any((u) => u.source == PackageSource.aur);
+    final hasFlatpak =
+        state.updates.any((u) => u.source == PackageSource.flatpak);
+    final hasSnap = state.updates.any((u) => u.source == PackageSource.snap);
+    final appImageUpdates = state.updates
+        .where((u) => u.source == PackageSource.appImage)
+        .toList();
+
+    if (hasPacmanOrChaotic) {
+      final code = await pacmanAur.upgradeSystem();
+      if (code != 0) {
+        state = state.copyWith(isUpdating: false);
+        return;
+      }
+    }
+
+    if (hasAur) {
+      await pacmanAur.upgradeAur(settings.aurHelper);
+    }
+
+    if (hasFlatpak) {
+      await flatpak.updateAll();
+    }
+
+    if (hasSnap) {
+      await snap.updateAll();
+    }
+
+    for (final item in appImageUpdates) {
+      await appImage.updateFromGitHub(item);
+    }
+
+    state = state.copyWith(isUpdating: false);
+    await checkAll();
+  }
+}
+
+final updatesProvider =
+    StateNotifierProvider<UpdatesNotifier, UpdatesState>((ref) {
+  return UpdatesNotifier(ref);
+});

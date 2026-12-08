@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Deep obsidian squircle background -->
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#171E2E"/>
+      <stop offset="100%" stop-color="#0B0F19"/>
+    </linearGradient>
+    <!-- Subtle top rim highlight -->
+    <linearGradient id="rimGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.18"/>
+      <stop offset="40%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.25"/>
+    </linearGradient>
+    <!-- Top facet of the central prism -->
+    <linearGradient id="topFacet" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7DD3FC"/>
+      <stop offset="100%" stop-color="#1793D1"/>
+    </linearGradient>
+    <!-- Left facet -->
+    <linearGradient id="leftFacet" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1793D1"/>
+      <stop offset="100%" stop-color="#0C5E8C"/>
+    </linearGradient>
+    <!-- Right facet -->
+    <linearGradient id="rightFacet" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+    <!-- Architectural bay cradle -->
+    <linearGradient id="bayGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E2E8F0"/>
+      <stop offset="100%" stop-color="#94A3B8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Squircle Base -->
+  <rect x="24" y="24" width="464" height="464" rx="112" ry="112" fill="url(#bgGrad)"/>
+  <rect x="25.5" y="25.5" width="461" height="461" rx="110.5" ry="110.5" fill="none" stroke="url(#rimGrad)" stroke-width="3"/>
+
+  <!-- Subtle radial ambient glow behind prism -->
+  <circle cx="256" cy="236" r="140" fill="#1793D1" opacity="0.10"/>
+
+  <!-- Central Isometric Faceted Prism (Arch-inspired precision geometry) -->
+  <!-- Top Diamond -->
+  <polygon points="256,112 356,168 256,224 156,168" fill="url(#topFacet)"/>
+  <!-- Left Facet with clean Arch-chevron cutout -->
+  <polygon points="156,168 256,224 256,336 156,280" fill="url(#leftFacet)"/>
+  <!-- Right Facet -->
+  <polygon points="356,168 256,224 256,336 356,280" fill="url(#rightFacet)"/>
+
+  <!-- Precision negative-space Arch notch on front edge -->
+  <polygon points="256,262 284,320 256,336 228,320" fill="#0E1422" opacity="0.88"/>
+
+  <!-- Minimalist Architectural Bay Cradle (clean open U-bracket) -->
+  <path d="M 116 254 L 116 322 C 116 340 126 354 142 363 L 242 418 C 251 423 261 423 270 418 L 370 363 C 386 354 396 340 396 322 L 396 254"
+        fill="none"
+        stroke="url(#bayGrad)"
+        stroke-width="20"
+        stroke-linecap="round"
+        stroke-linejoin="round"/>
+</svg>
