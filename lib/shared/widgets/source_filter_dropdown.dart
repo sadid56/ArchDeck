@@ -21,12 +21,16 @@ class SourceFilterDropdown<T> extends StatelessWidget {
     required this.options,
     required this.onChanged,
     this.height = 46,
+    this.expanded = false,
+    this.borderRadius = 24,
   });
 
   final T value;
   final List<SourceFilterOption<T>> options;
   final ValueChanged<T> onChanged;
   final double height;
+  final bool expanded;
+  final double borderRadius;
 
   @override
   Widget build(BuildContext context) {
@@ -77,7 +81,7 @@ class SourceFilterDropdown<T> extends StatelessWidget {
       builder: (context, controller, child) {
         return Material(
           color: scheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(borderRadius),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () {
@@ -87,13 +91,14 @@ class SourceFilterDropdown<T> extends StatelessWidget {
                 controller.open();
               }
             },
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(borderRadius),
             child: SizedBox(
               height: height,
+              width: expanded ? double.infinity : null,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                  mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
                   children: [
                     if (selected.icon != null) ...[
                       Icon(
@@ -103,12 +108,23 @@ class SourceFilterDropdown<T> extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                     ],
-                    Text(
-                      selected.label,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w500,
-                          ),
-                    ),
+                    if (expanded)
+                      Expanded(
+                        child: Text(
+                          selected.label,
+                          style:
+                              Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                        ),
+                      )
+                    else
+                      Text(
+                        selected.label,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w500,
+                            ),
+                      ),
                     const SizedBox(width: 6),
                     Icon(
                       controller.isOpen

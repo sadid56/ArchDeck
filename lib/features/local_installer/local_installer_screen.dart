@@ -13,6 +13,7 @@ import '../../core/services/shell_service.dart';
 import '../../core/utils/app_toast.dart';
 import '../../shared/widgets/app_button.dart';
 import '../../shared/widgets/local_icon_image.dart';
+import '../../shared/widgets/source_filter_dropdown.dart';
 import '../appimage/appimage_service.dart';
 import '../tarball/tarball_service.dart';
 
@@ -333,16 +334,48 @@ class _LocalInstallerScreenState extends ConsumerState<LocalInstallerScreen> {
     );
   }
 
-  static const Map<String, String> _categoryOptions = {
-    'Utility;': 'Utility',
-    'Development;': 'Development',
-    'Network;': 'Internet',
-    'Graphics;': 'Graphics',
-    'AudioVideo;': 'Multimedia',
-    'Office;': 'Office',
-    'System;': 'System',
-    'Game;': 'Gaming',
-  };
+  static const List<SourceFilterOption<String>> _categoryOptions = [
+    SourceFilterOption(
+      value: 'Utility;',
+      label: 'Utility',
+      icon: Icons.build_outlined,
+    ),
+    SourceFilterOption(
+      value: 'Development;',
+      label: 'Development',
+      icon: Icons.code_rounded,
+    ),
+    SourceFilterOption(
+      value: 'Network;',
+      label: 'Internet',
+      icon: Icons.public_rounded,
+    ),
+    SourceFilterOption(
+      value: 'Graphics;',
+      label: 'Graphics',
+      icon: Icons.palette_outlined,
+    ),
+    SourceFilterOption(
+      value: 'AudioVideo;',
+      label: 'Multimedia',
+      icon: Icons.play_circle_outline_rounded,
+    ),
+    SourceFilterOption(
+      value: 'Office;',
+      label: 'Office',
+      icon: Icons.description_outlined,
+    ),
+    SourceFilterOption(
+      value: 'System;',
+      label: 'System',
+      icon: Icons.settings_suggest_outlined,
+    ),
+    SourceFilterOption(
+      value: 'Game;',
+      label: 'Gaming',
+      icon: Icons.sports_esports_outlined,
+    ),
+  ];
 
   Widget _buildFieldLabel(String text, ColorScheme scheme) {
     return Padding(
@@ -363,8 +396,9 @@ class _LocalInstallerScreenState extends ConsumerState<LocalInstallerScreen> {
         ? _appImageInspection!.extractedIconPath
         : _tarballInspection!.detectedIcon;
 
-    final currentCategory = _categoryOptions.containsKey(_categoriesController.text.trim())
-        ? _categoriesController.text.trim()
+    final trimmedCat = _categoriesController.text.trim();
+    final currentCategory = _categoryOptions.any((o) => o.value == trimmedCat)
+        ? trimmedCat
         : 'Utility;';
 
     return Column(
@@ -435,24 +469,13 @@ class _LocalInstallerScreenState extends ConsumerState<LocalInstallerScreen> {
         ),
         const SizedBox(height: 14),
         _buildFieldLabel('Category', scheme),
-        DropdownButtonFormField<String>(
-          initialValue: currentCategory,
-          decoration: const InputDecoration(
-            prefixIcon: Icon(Icons.category_outlined, size: 20),
-          ),
-          items: _categoryOptions.entries
-              .map(
-                (e) => DropdownMenuItem<String>(
-                  value: e.key,
-                  child: Text(e.value),
-                ),
-              )
-              .toList(),
-          onChanged: (val) {
-            if (val != null) {
-              setState(() => _categoriesController.text = val);
-            }
-          },
+        SourceFilterDropdown<String>(
+          height: 50,
+          expanded: true,
+          borderRadius: 12,
+          value: currentCategory,
+          options: _categoryOptions,
+          onChanged: (val) => setState(() => _categoriesController.text = val),
         ),
         const SizedBox(height: 14),
         if (!isAppImage) ...[
