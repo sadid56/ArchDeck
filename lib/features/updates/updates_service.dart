@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/package_item.dart';
+import '../../core/services/desktop_integration_service.dart';
 import '../../core/services/settings_service.dart';
 import '../appimage/appimage_service.dart';
 import '../flatpak/flatpak_service.dart';
@@ -43,8 +46,28 @@ class UpdatesNotifier extends StateNotifier<UpdatesState> {
   UpdatesNotifier(this._ref) : super(const UpdatesState());
 
   final Ref _ref;
+  Timer? _backgroundTimer;
 
-  Future<void> checkAll() async {
+  void configureBackgroundChecks(AppSettings settings) {
+    _backgroundTimer?.cancel();
+    _backgroundTimer = null;
+    if (!settings.runInBackground) return;
+
+    final interval = Duration(
+      minutes: settings.checkIntervalMinutes.clamp(15, 1440),
+    );
+    _backgroundTimer = Timer.periodic(interval, (_) {
+      checkAll(notifyIfUpdates: settings.updateNotifications);
+    });
+  }
+
+  @override
+  void dispose() {
+    _backgroundTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> checkAll({bool notifyIfUpdates = false}) async {
     state = state.copyWith(isChecking: true, error: null);
     try {
       final pacmanAur = _ref.read(pacmanAurServiceProvider);
@@ -67,6 +90,17 @@ class UpdatesNotifier extends StateNotifier<UpdatesState> {
         isChecking: false,
         lastChecked: DateTime.now(),
       );
+
+      await _ref.read(desktopIntegrationProvider).updateTrayBadge(all.length);
+
+      if (notifyIfUpdates &&
+          all.isNotEmpty &&
+          settings.updateNotifications) {
+        await DesktopIntegrationService.sendUpdateNotification(
+          updateCount: all.length,
+          sampleNames: all.map((u) => u.name).toList(),
+        );
+      }
     } catch (e) {
       state = state.copyWith(
         isChecking: false,

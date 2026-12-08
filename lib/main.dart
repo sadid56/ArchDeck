@@ -2,30 +2,37 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import 'core/services/desktop_integration_service.dart';
 import 'core/services/settings_service.dart';
 import 'core/theme/app_theme.dart';
 import 'features/explore/explore_screen.dart';
 import 'features/installed/installed_screen.dart';
+import 'features/kde_widgets/kde_widgets_service.dart';
+import 'features/kde_widgets/widgets_screen.dart';
 import 'features/local_installer/local_installer_screen.dart';
+import 'features/maintenance/maintenance_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/updates/updates_screen.dart';
 import 'features/updates/updates_service.dart';
 import 'shared/widgets/live_console_drawer.dart';
 
-void main() {
+void main(List<String> args) {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const ProviderScope(child: PkgBayApp()));
+  final startMinimized = args.contains('--minimized');
+  runApp(ProviderScope(child: ArchDeckApp(startMinimized: startMinimized)));
 }
 
-class PkgBayApp extends ConsumerWidget {
-  const PkgBayApp({super.key});
+class ArchDeckApp extends ConsumerWidget {
+  const ArchDeckApp({super.key, this.startMinimized = false});
+
+  final bool startMinimized;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
 
     return MaterialApp(
-      title: 'PkgBay',
+      title: 'ArchDeck',
       debugShowCheckedModeBanner: false,
       themeMode: settings.themeMode,
       theme: AppTheme.buildTheme(
@@ -36,33 +43,109 @@ class PkgBayApp extends ConsumerWidget {
         brightness: Brightness.dark,
         seedColor: settings.seedColor,
       ),
-      home: const PkgBayShell(),
+      home: ArchDeckShell(startMinimized: startMinimized),
     );
   }
 }
 
-class PkgBayShell extends ConsumerStatefulWidget {
-  const PkgBayShell({super.key});
+class ArchDeckShell extends ConsumerStatefulWidget {
+  const ArchDeckShell({super.key, this.startMinimized = false});
+
+  final bool startMinimized;
 
   @override
-  ConsumerState<PkgBayShell> createState() => _PkgBayShellState();
+  ConsumerState<ArchDeckShell> createState() => _ArchDeckShellState();
 }
 
-class _PkgBayShellState extends ConsumerState<PkgBayShell> {
+class _ArchDeckShellState extends ConsumerState<ArchDeckShell> {
   int _selectedIndex = 0;
 
-  static const _pages = [
-    ExploreScreen(),
-    InstalledScreen(),
-    LocalInstallerScreen(),
-    UpdatesScreen(),
-    SettingsScreen(),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() async {
+      final desktop = ref.read(desktopIntegrationProvider);
+      final updates = ref.read(updatesProvider.notifier);
+      final settings = ref.read(settingsProvider);
+
+      await desktop.init(
+        startMinimized: widget.startMinimized,
+        onShowUpdatesTab: () {
+          if (!mounted) return;
+          final hasKde = ref.read(isKdeEnvironmentProvider).valueOrNull ?? false;
+          setState(() => _selectedIndex = hasKde ? 4 : 3);
+        },
+        onCheckUpdates: () => updates.checkAll(notifyIfUpdates: true),
+      );
+      updates.configureBackgroundChecks(settings);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<AppSettings>(settingsProvider, (prev, next) {
+      final updatesCount = ref.read(updatesProvider).updates.length;
+      ref
+          .read(desktopIntegrationProvider)
+          .applySettings(next, updateCount: updatesCount);
+      ref.read(updatesProvider.notifier).configureBackgroundChecks(next);
+    });
+
     final updatesCount =
         ref.watch(updatesProvider.select((s) => s.updates.length));
+    final hasKde = ref.watch(isKdeEnvironmentProvider).valueOrNull ?? false;
+
+    final pages = [
+      const ExploreScreen(),
+      const InstalledScreen(),
+      const LocalInstallerScreen(),
+      if (hasKde) const WidgetsScreen(),
+      const UpdatesScreen(),
+      const MaintenanceScreen(),
+      const SettingsScreen(),
+    ];
+
+    final navItems = [
+      const _NavItemSpec(
+        label: 'Explore',
+        icon: Icons.explore_outlined,
+        selectedIcon: Icons.explore_rounded,
+      ),
+      const _NavItemSpec(
+        label: 'Installed',
+        icon: Icons.inventory_2_outlined,
+        selectedIcon: Icons.inventory_2_rounded,
+      ),
+      const _NavItemSpec(
+        label: 'Local Installer',
+        icon: Icons.drive_folder_upload_outlined,
+        selectedIcon: Icons.drive_folder_upload_rounded,
+      ),
+      if (hasKde)
+        const _NavItemSpec(
+          label: 'Widgets',
+          icon: Icons.extension_outlined,
+          selectedIcon: Icons.extension_rounded,
+        ),
+      _NavItemSpec(
+        label: 'Updates',
+        icon: Icons.system_update_alt_outlined,
+        selectedIcon: Icons.system_update_alt_rounded,
+        badgeCount: updatesCount,
+      ),
+      const _NavItemSpec(
+        label: 'Maintenance',
+        icon: Icons.cleaning_services_outlined,
+        selectedIcon: Icons.cleaning_services_rounded,
+      ),
+      const _NavItemSpec(
+        label: 'Settings',
+        icon: Icons.settings_outlined,
+        selectedIcon: Icons.settings_rounded,
+      ),
+    ];
+
+    final safeIndex = _selectedIndex.clamp(0, pages.length - 1);
     final width = MediaQuery.sizeOf(context).width;
     final extendedRail = width >= 1120;
 
@@ -74,65 +157,49 @@ class _PkgBayShellState extends ConsumerState<PkgBayShell> {
               children: [
                 if (extendedRail)
                   _DesktopSidebar(
-                    selectedIndex: _selectedIndex,
-                    updatesCount: updatesCount,
+                    items: navItems,
+                    selectedIndex: safeIndex,
                     onSelect: (idx) => setState(() => _selectedIndex = idx),
                   )
                 else
                   NavigationRail(
-                    selectedIndex: _selectedIndex,
+                    selectedIndex: safeIndex,
                     extended: false,
                     onDestinationSelected: (idx) =>
                         setState(() => _selectedIndex = idx),
                     leading: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       child: SvgPicture.asset(
-                        'assets/icon/pkgbay_icon.svg',
+                        'assets/icon/archdeck_icon.svg',
                         width: 26,
                         height: 26,
                       ),
                     ),
-                    destinations: [
-                      const NavigationRailDestination(
-                        icon: Icon(Icons.explore_outlined),
-                        selectedIcon: Icon(Icons.explore_rounded),
-                        label: Text('Explore'),
-                      ),
-                      const NavigationRailDestination(
-                        icon: Icon(Icons.inventory_2_outlined),
-                        selectedIcon: Icon(Icons.inventory_2_rounded),
-                        label: Text('Installed'),
-                      ),
-                      const NavigationRailDestination(
-                        icon: Icon(Icons.drive_folder_upload_outlined),
-                        selectedIcon: Icon(Icons.drive_folder_upload_rounded),
-                        label: Text('Local Installer'),
-                      ),
-                      NavigationRailDestination(
-                        icon: Badge(
-                          isLabelVisible: updatesCount > 0,
-                          label: Text('$updatesCount'),
-                          child: const Icon(Icons.system_update_alt_outlined),
-                        ),
-                        selectedIcon: Badge(
-                          isLabelVisible: updatesCount > 0,
-                          label: Text('$updatesCount'),
-                          child: const Icon(Icons.system_update_alt_rounded),
-                        ),
-                        label: const Text('Updates'),
-                      ),
-                      const NavigationRailDestination(
-                        icon: Icon(Icons.settings_outlined),
-                        selectedIcon: Icon(Icons.settings_rounded),
-                        label: Text('Settings'),
-                      ),
-                    ],
+                    destinations: navItems
+                        .map(
+                          (item) => NavigationRailDestination(
+                            icon: item.badgeCount > 0
+                                ? Badge(
+                                    label: Text('${item.badgeCount}'),
+                                    child: Icon(item.icon),
+                                  )
+                                : Icon(item.icon),
+                            selectedIcon: item.badgeCount > 0
+                                ? Badge(
+                                    label: Text('${item.badgeCount}'),
+                                    child: Icon(item.selectedIcon),
+                                  )
+                                : Icon(item.selectedIcon),
+                            label: Text(item.label),
+                          ),
+                        )
+                        .toList(),
                   ),
                 const VerticalDivider(width: 1),
                 Expanded(
                   child: IndexedStack(
-                    index: _selectedIndex,
-                    children: _pages,
+                    index: safeIndex,
+                    children: pages,
                   ),
                 ),
               ],
@@ -161,46 +228,20 @@ class _NavItemSpec {
 
 class _DesktopSidebar extends StatelessWidget {
   const _DesktopSidebar({
+    required this.items,
     required this.selectedIndex,
-    required this.updatesCount,
     required this.onSelect,
   });
 
+  final List<_NavItemSpec> items;
   final int selectedIndex;
-  final int updatesCount;
   final ValueChanged<int> onSelect;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final items = [
-      const _NavItemSpec(
-        label: 'Explore',
-        icon: Icons.explore_outlined,
-        selectedIcon: Icons.explore_rounded,
-      ),
-      const _NavItemSpec(
-        label: 'Installed',
-        icon: Icons.inventory_2_outlined,
-        selectedIcon: Icons.inventory_2_rounded,
-      ),
-      const _NavItemSpec(
-        label: 'Local Installer',
-        icon: Icons.drive_folder_upload_outlined,
-        selectedIcon: Icons.drive_folder_upload_rounded,
-      ),
-      _NavItemSpec(
-        label: 'Updates',
-        icon: Icons.system_update_alt_outlined,
-        selectedIcon: Icons.system_update_alt_rounded,
-        badgeCount: updatesCount,
-      ),
-      const _NavItemSpec(
-        label: 'Settings',
-        icon: Icons.settings_outlined,
-        selectedIcon: Icons.settings_rounded,
-      ),
-    ];
+    final splitIndex =
+        items.length - 3; // Updates, Maintenance & Settings under SYSTEM
 
     return Container(
       width: 256,
@@ -214,13 +255,13 @@ class _DesktopSidebar extends StatelessWidget {
             child: Row(
               children: [
                 SvgPicture.asset(
-                  'assets/icon/pkgbay_icon.svg',
+                  'assets/icon/archdeck_icon.svg',
                   width: 28,
                   height: 28,
                 ),
                 const SizedBox(width: 12),
                 Text(
-                  'PkgBay',
+                  'ArchDeck',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.2,
@@ -240,7 +281,7 @@ class _DesktopSidebar extends StatelessWidget {
                   ),
             ),
           ),
-          for (var i = 0; i < 3; i++)
+          for (var i = 0; i < splitIndex; i++)
             _SidebarTile(
               item: items[i],
               isSelected: selectedIndex == i,
@@ -258,34 +299,12 @@ class _DesktopSidebar extends StatelessWidget {
                   ),
             ),
           ),
-          for (var i = 3; i < items.length; i++)
+          for (var i = splitIndex; i < items.length; i++)
             _SidebarTile(
               item: items[i],
               isSelected: selectedIndex == i,
               onTap: () => onSelect(i),
             ),
-          const Spacer(),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainer,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.shield_outlined, size: 16, color: scheme.primary),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Polkit & -Syu Safe',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                  ),
-                ),
-              ],
-            ),
-          ),
         ],
       ),
     );

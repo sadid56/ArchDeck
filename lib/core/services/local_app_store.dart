@@ -9,13 +9,13 @@ import '../models/package_item.dart';
 import '../utils/desktop_entry_helper.dart';
 
 /// Persists locally integrated AppImage and Tarball applications in
-/// `~/.local/share/pkgbay/local_apps.json`.
+/// `~/.local/share/archdeck/local_apps.json`.
 class LocalAppStore {
   static String get _storeFilePath => p.join(
         DesktopEntryHelper.homeDir,
         '.local',
         'share',
-        'pkgbay',
+        'archdeck',
         'local_apps.json',
       );
 

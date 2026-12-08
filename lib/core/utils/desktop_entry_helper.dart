@@ -38,7 +38,7 @@ class DesktopEntryHelper {
         .toLowerCase()
         .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
         .replaceAll(RegExp(r'^-+|-+$'), '');
-    return cleaned.isEmpty ? 'pkgbay-app' : cleaned;
+    return cleaned.isEmpty ? 'archdeck-app' : cleaned;
   }
 
   /// Parses key=value pairs from the `[Desktop Entry]` section.
@@ -111,7 +111,7 @@ class DesktopEntryHelper {
       await dir.create(recursive: true);
     }
 
-    final slug = customSlug ?? 'pkgbay-${slugify(appName)}';
+    final slug = customSlug ?? 'archdeck-${slugify(appName)}';
     final desktopPath = p.join(applicationsDir, '$slug.desktop');
 
     // Quote Exec path if it contains spaces.
@@ -125,7 +125,7 @@ class DesktopEntryHelper {
       ..writeln('Terminal=${terminal ? 'true' : 'false'}')
       ..writeln('Categories=$categories')
       ..writeln('StartupNotify=true')
-      ..writeln('X-PkgBay-Managed=true');
+      ..writeln('X-ArchDeck-Managed=true');
 
     if (comment.trim().isNotEmpty) {
       buffer.writeln('Comment=${comment.trim()}');

@@ -3,11 +3,55 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/package_item.dart';
 import '../../core/services/local_app_store.dart';
 import '../../core/services/settings_service.dart';
+import '../../core/services/shell_service.dart';
 import '../flatpak/flatpak_service.dart';
+import '../kde_widgets/kde_widgets_service.dart';
 import '../pacman_aur/pacman_aur_service.dart';
 import '../snap/snap_service.dart';
 
 enum SearchSourceFilter { all, pacman, aur, chaoticAur, flatpak, snap }
+
+class AvailableBackends {
+  const AvailableBackends({
+    required this.hasPacman,
+    required this.hasParu,
+    required this.hasYay,
+    required this.hasChaoticAur,
+    required this.hasFlatpak,
+    required this.hasSnap,
+  });
+
+  final bool hasPacman;
+  final bool hasParu;
+  final bool hasYay;
+  final bool hasChaoticAur;
+  final bool hasFlatpak;
+  final bool hasSnap;
+
+  bool get hasAnyAurHelper => hasParu || hasYay;
+  bool get hasBothAurHelpers => hasParu && hasYay;
+}
+
+final availableBackendsProvider = FutureProvider<AvailableBackends>((ref) async {
+  final shell = ref.watch(shellServiceProvider.notifier);
+  final pacmanAur = ref.watch(pacmanAurServiceProvider);
+  final results = await Future.wait([
+    shell.commandExists('pacman'),
+    shell.commandExists('paru'),
+    shell.commandExists('yay'),
+    pacmanAur.isChaoticAurEnabled(),
+    shell.commandExists('flatpak'),
+    shell.commandExists('snap'),
+  ]);
+  return AvailableBackends(
+    hasPacman: results[0],
+    hasParu: results[1],
+    hasYay: results[2],
+    hasChaoticAur: results[3],
+    hasFlatpak: results[4],
+    hasSnap: results[5],
+  );
+});
 
 /// Unified repository aggregating search, installed listing, install, and
 /// removal across Pacman, AUR, Chaotic-AUR, Flatpak, Snap, AppImage, and Tarball.
@@ -16,15 +60,19 @@ class PackageRepository {
     required this.pacmanAur,
     required this.flatpak,
     required this.snap,
+    required this.kdeWidgets,
     required this.localStore,
     required this.settings,
+    required this.shell,
   });
 
   final PacmanAurService pacmanAur;
   final FlatpakService flatpak;
   final SnapService snap;
+  final KdeWidgetsService kdeWidgets;
   final LocalAppStore localStore;
   final AppSettings settings;
+  final ShellService shell;
 
   Future<List<PackageItem>> search(
     String query, {
@@ -87,7 +135,25 @@ class PackageRepository {
         return (await pacmanAur.installPacman(item.name, isChaoticAur: true)) ==
             0;
       case PackageSource.aur:
-        return (await pacmanAur.installAur(item.name, settings.aurHelper)) == 0;
+        final preferred = settings.aurHelper;
+        final preferredBin = preferred == AurHelper.paru ? 'paru' : 'yay';
+        final fallback =
+            preferred == AurHelper.paru ? AurHelper.yay : AurHelper.paru;
+        final fallbackBin = fallback == AurHelper.paru ? 'paru' : 'yay';
+        if (await shell.commandExists(preferredBin)) {
+          return (await pacmanAur.installAur(item.name, preferred)) == 0;
+        }
+        if (await shell.commandExists(fallbackBin)) {
+          shell.appendLog(
+            '$preferredBin not found — falling back to $fallbackBin',
+          );
+          return (await pacmanAur.installAur(item.name, fallback)) == 0;
+        }
+        shell.appendLog(
+          'Neither paru nor yay is installed. Install one to build AUR packages.',
+          isError: true,
+        );
+        return false;
       case PackageSource.flatpak:
         return (await flatpak.install(
               item.id,
@@ -96,6 +162,8 @@ class PackageRepository {
             0;
       case PackageSource.snap:
         return (await snap.install(item.name, classic: item.isClassic)) == 0;
+      case PackageSource.kdeWidget:
+      case PackageSource.firmware:
       case PackageSource.appImage:
       case PackageSource.tarball:
         return false;
@@ -112,6 +180,10 @@ class PackageRepository {
         return (await flatpak.remove(item.id)) == 0;
       case PackageSource.snap:
         return (await snap.remove(item.name)) == 0;
+      case PackageSource.kdeWidget:
+        return (await kdeWidgets.remove(item.id)) == 0;
+      case PackageSource.firmware:
+        return false;
       case PackageSource.appImage:
       case PackageSource.tarball:
         await localStore.remove(item.id);
@@ -125,7 +197,9 @@ final packageRepositoryProvider = Provider<PackageRepository>((ref) {
     pacmanAur: ref.watch(pacmanAurServiceProvider),
     flatpak: ref.watch(flatpakServiceProvider),
     snap: ref.watch(snapServiceProvider),
+    kdeWidgets: ref.watch(kdeWidgetsServiceProvider),
     localStore: ref.watch(localAppStoreProvider),
     settings: ref.watch(settingsProvider),
+    shell: ref.watch(shellServiceProvider.notifier),
   );
 });

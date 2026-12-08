@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import '../../core/services/settings_service.dart';
 import '../../core/services/shell_service.dart';
+import '../../shared/widgets/app_button.dart';
 import '../../shared/widgets/local_icon_image.dart';
 import '../appimage/appimage_service.dart';
 import '../tarball/tarball_service.dart';
@@ -192,7 +193,7 @@ class _LocalInstallerScreenState extends ConsumerState<LocalInstallerScreen> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
+      padding: const EdgeInsets.fromLTRB(28, 22, 28, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -200,7 +201,7 @@ class _LocalInstallerScreenState extends ConsumerState<LocalInstallerScreen> {
             'Local Installer',
             style: Theme.of(context)
                 .textTheme
-                .titleLarge
+                .headlineSmall
                 ?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 16),
@@ -273,11 +274,11 @@ class _LocalInstallerScreenState extends ConsumerState<LocalInstallerScreen> {
                                               color: scheme.onSurfaceVariant),
                                     ),
                                     const SizedBox(height: 18),
-                                    OutlinedButton.icon(
+                                    AppButton(
+                                      label: 'Browse Local File',
+                                      icon: Icons.folder_open_rounded,
+                                      variant: AppButtonVariant.outlined,
                                       onPressed: _pickFile,
-                                      icon: const Icon(Icons.folder_open_rounded,
-                                          size: 18),
-                                      label: const Text('Browse Local File'),
                                     ),
                                   ],
                                 ),
@@ -410,26 +411,15 @@ class _LocalInstallerScreenState extends ConsumerState<LocalInstallerScreen> {
           ),
         ],
         const SizedBox(height: 20),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton.icon(
-            onPressed: _isInstalling ? null : _install,
-            icon: _isInstalling
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.install_desktop_rounded),
-            label: Text(
-              _isInstalling
-                  ? 'Integrating Application...'
-                  : 'Integrate & Create Desktop Entry',
-            ),
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-            ),
-          ),
+        AppButton(
+          label: _isInstalling
+              ? 'Integrating Application...'
+              : 'Integrate & Create Desktop Entry',
+          icon: Icons.install_desktop_rounded,
+          isLoading: _isInstalling,
+          expanded: true,
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          onPressed: _install,
         ),
       ],
     );

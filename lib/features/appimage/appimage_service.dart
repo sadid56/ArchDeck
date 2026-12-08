@@ -38,7 +38,7 @@ class AppImageService {
   /// `/tmp` and returns parsed metadata + best icon path.
   Future<AppImageInspection> inspect(String filePath) async {
     final tempDir =
-        '/tmp/pkgbay_appimage_${DateTime.now().millisecondsSinceEpoch}';
+        '/tmp/archdeck_appimage_${DateTime.now().millisecondsSinceEpoch}';
     await Directory(tempDir).create(recursive: true);
 
     await Process.run('chmod', ['+x', filePath]);
@@ -90,7 +90,7 @@ class AppImageService {
     }
 
     // Locate highest-resolution .svg or .png icon
-    final bestIcon = await _findBestIcon(squashRoot, iconName);
+    final bestIcon = await _findBestIcon(filePath, squashRoot, iconName);
 
     return AppImageInspection(
       sourcePath: filePath,
@@ -102,7 +102,11 @@ class AppImageService {
     );
   }
 
-  Future<String?> _findBestIcon(String squashRoot, String? iconName) async {
+  Future<String?> _findBestIcon(
+    String filePath,
+    String squashRoot,
+    String? iconName,
+  ) async {
     final hicolorDir = Directory(p.join(squashRoot, 'usr', 'share', 'icons', 'hicolor'));
     final candidates = <File>[];
 
@@ -127,20 +131,38 @@ class AppImageService {
       return candidates.first.path;
     }
 
-    // Fallback to .DirIcon (resolve symlink if needed)
+    // Extract root-level icon matching desktop Icon= if hicolor had no match
+    if (iconName != null && iconName.isNotEmpty) {
+      await _shell.runCapture(
+        filePath,
+        ['--appimage-extract', '$iconName.*'],
+        workingDirectory: squashRoot.endsWith('squashfs-root')
+            ? p.dirname(squashRoot)
+            : squashRoot,
+      );
+      for (final ext in ['.svg', '.png']) {
+        final f = File(p.join(squashRoot, '$iconName$ext'));
+        if (await f.exists()) return f.path;
+      }
+    }
+
+    // Fallback to .DirIcon (resolve symlink & extract target if needed)
     final dirIconPath = p.join(squashRoot, '.DirIcon');
     final linkType = FileSystemEntity.typeSync(dirIconPath, followLinks: false);
     if (linkType == FileSystemEntityType.link) {
       final target = await Link(dirIconPath).target();
+      final cleanTarget = target.replaceFirst(RegExp(r'^\./'), '');
       final resolved = p.isAbsolute(target)
           ? target
-          : p.normalize(p.join(squashRoot, target));
-      if (await File(resolved).exists()) return resolved;
-      // Extract targeted icon if it wasn't extracted yet
-      if (iconName != null && iconName.isNotEmpty) {
-        final fallbackPng = File(p.join(squashRoot, '$iconName.png'));
-        if (await fallbackPng.exists()) return fallbackPng.path;
+          : p.normalize(p.join(squashRoot, cleanTarget));
+      if (!await File(resolved).exists() && !p.isAbsolute(target)) {
+        await _shell.runCapture(
+          filePath,
+          ['--appimage-extract', cleanTarget],
+          workingDirectory: p.dirname(squashRoot),
+        );
       }
+      if (await File(resolved).exists()) return resolved;
     } else if (await File(dirIconPath).exists()) {
       return dirIconPath;
     }
@@ -215,7 +237,7 @@ class AppImageService {
       iconPath: installedIconPath,
       comment: comment,
       categories: categories,
-      customSlug: 'pkgbay-$slug',
+      customSlug: 'archdeck-$slug',
     );
     _shell.appendLog('Created desktop entry: $desktopPath');
 

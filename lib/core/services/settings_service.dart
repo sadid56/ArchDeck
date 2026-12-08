@@ -18,6 +18,11 @@ class AppSettings {
     required this.themeMode,
     required this.seedColorValue,
     required this.createBinSymlink,
+    required this.systemTrayEnabled,
+    required this.runInBackground,
+    required this.updateNotifications,
+    required this.autoStart,
+    required this.checkIntervalMinutes,
   });
 
   final AurHelper aurHelper;
@@ -25,6 +30,11 @@ class AppSettings {
   final ThemeMode themeMode;
   final int seedColorValue;
   final bool createBinSymlink;
+  final bool systemTrayEnabled;
+  final bool runInBackground;
+  final bool updateNotifications;
+  final bool autoStart;
+  final int checkIntervalMinutes;
 
   Color get seedColor => Color(seedColorValue);
 
@@ -40,6 +50,11 @@ class AppSettings {
     ThemeMode? themeMode,
     int? seedColorValue,
     bool? createBinSymlink,
+    bool? systemTrayEnabled,
+    bool? runInBackground,
+    bool? updateNotifications,
+    bool? autoStart,
+    int? checkIntervalMinutes,
   }) {
     return AppSettings(
       aurHelper: aurHelper ?? this.aurHelper,
@@ -47,6 +62,11 @@ class AppSettings {
       themeMode: themeMode ?? this.themeMode,
       seedColorValue: seedColorValue ?? this.seedColorValue,
       createBinSymlink: createBinSymlink ?? this.createBinSymlink,
+      systemTrayEnabled: systemTrayEnabled ?? this.systemTrayEnabled,
+      runInBackground: runInBackground ?? this.runInBackground,
+      updateNotifications: updateNotifications ?? this.updateNotifications,
+      autoStart: autoStart ?? this.autoStart,
+      checkIntervalMinutes: checkIntervalMinutes ?? this.checkIntervalMinutes,
     );
   }
 }
@@ -60,6 +80,11 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
             themeMode: ThemeMode.dark,
             seedColorValue: AppTheme.defaultSeedColor.toARGB32(),
             createBinSymlink: true,
+            systemTrayEnabled: true,
+            runInBackground: true,
+            updateNotifications: true,
+            autoStart: false,
+            checkIntervalMinutes: 60,
           ),
         ) {
     _load();
@@ -67,11 +92,16 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
 
   final ShellService _shell;
 
-  static const _keyAurHelper = 'pkgbay_aur_helper';
-  static const _keyAppImageDir = 'pkgbay_appimage_dir';
-  static const _keyThemeMode = 'pkgbay_theme_mode';
-  static const _keySeedColor = 'pkgbay_seed_color';
-  static const _keyCreateSymlink = 'pkgbay_create_bin_symlink';
+  static const _keyAurHelper = 'archdeck_aur_helper';
+  static const _keyAppImageDir = 'archdeck_appimage_dir';
+  static const _keyThemeMode = 'archdeck_theme_mode';
+  static const _keySeedColor = 'archdeck_seed_color';
+  static const _keyCreateSymlink = 'archdeck_create_bin_symlink';
+  static const _keySystemTray = 'archdeck_system_tray';
+  static const _keyRunInBackground = 'archdeck_run_in_background';
+  static const _keyUpdateNotifications = 'archdeck_update_notifications';
+  static const _keyAutoStart = 'archdeck_auto_start';
+  static const _keyCheckInterval = 'archdeck_check_interval_minutes';
 
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -81,7 +111,6 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
     if (savedHelper != null) {
       helper = savedHelper == 'yay' ? AurHelper.yay : AurHelper.paru;
     } else {
-      // Auto-detect installed AUR helper on first launch.
       final hasParu = await _shell.commandExists('paru');
       if (!hasParu && await _shell.commandExists('yay')) {
         helper = AurHelper.yay;
@@ -101,14 +130,17 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
     final seedColor =
         prefs.getInt(_keySeedColor) ?? AppTheme.defaultSeedColor.toARGB32();
 
-    final createSymlink = prefs.getBool(_keyCreateSymlink) ?? true;
-
     state = AppSettings(
       aurHelper: helper,
       appImageDir: savedDir,
       themeMode: themeMode,
       seedColorValue: seedColor,
-      createBinSymlink: createSymlink,
+      createBinSymlink: prefs.getBool(_keyCreateSymlink) ?? true,
+      systemTrayEnabled: prefs.getBool(_keySystemTray) ?? true,
+      runInBackground: prefs.getBool(_keyRunInBackground) ?? true,
+      updateNotifications: prefs.getBool(_keyUpdateNotifications) ?? true,
+      autoStart: prefs.getBool(_keyAutoStart) ?? false,
+      checkIntervalMinutes: prefs.getInt(_keyCheckInterval) ?? 60,
     );
   }
 
@@ -140,6 +172,36 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
     state = state.copyWith(createBinSymlink: value);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_keyCreateSymlink, value);
+  }
+
+  Future<void> setSystemTrayEnabled(bool value) async {
+    state = state.copyWith(systemTrayEnabled: value);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keySystemTray, value);
+  }
+
+  Future<void> setRunInBackground(bool value) async {
+    state = state.copyWith(runInBackground: value);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyRunInBackground, value);
+  }
+
+  Future<void> setUpdateNotifications(bool value) async {
+    state = state.copyWith(updateNotifications: value);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyUpdateNotifications, value);
+  }
+
+  Future<void> setAutoStart(bool value) async {
+    state = state.copyWith(autoStart: value);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyAutoStart, value);
+  }
+
+  Future<void> setCheckIntervalMinutes(int minutes) async {
+    state = state.copyWith(checkIntervalMinutes: minutes);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_keyCheckInterval, minutes);
   }
 }
 

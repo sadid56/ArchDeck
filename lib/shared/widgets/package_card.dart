@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models/package_item.dart';
+import 'app_button.dart';
 import 'local_icon_image.dart';
 
 class PackageCard extends StatelessWidget {
@@ -156,22 +157,17 @@ class PackageCard extends StatelessWidget {
                     ),
                     const Spacer(),
                     if (onRemove != null)
-                      OutlinedButton.icon(
+                      AppButton(
+                        label: 'Remove',
+                        icon: Icons.delete_outline_rounded,
+                        variant: AppButtonVariant.outlined,
                         onPressed: isBusy ? null : onRemove,
-                        icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                        label: const Text('Remove'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: scheme.error,
-                          side: BorderSide(
-                            color: scheme.error.withValues(alpha: 0.5),
-                          ),
-                        ),
                       ),
                   ] else if (onInstall != null) ...[
-                    FilledButton.icon(
+                    AppButton(
+                      label: 'Install',
+                      icon: Icons.download_rounded,
                       onPressed: isBusy ? null : onInstall,
-                      icon: const Icon(Icons.download_rounded, size: 18),
-                      label: const Text('Install'),
                     ),
                   ],
                 ],

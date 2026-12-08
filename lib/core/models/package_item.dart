@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 
-/// Supported software distribution formats in PkgBay.
+/// Supported software distribution formats in ArchDeck.
 enum PackageSource {
   pacman,
   aur,
   chaoticAur,
   flatpak,
   snap,
+  kdeWidget,
+  firmware,
   appImage,
   tarball;
 
@@ -22,6 +24,10 @@ enum PackageSource {
         return 'Flatpak';
       case PackageSource.snap:
         return 'Snap';
+      case PackageSource.kdeWidget:
+        return 'KDE Widget';
+      case PackageSource.firmware:
+        return 'Firmware';
       case PackageSource.appImage:
         return 'AppImage';
       case PackageSource.tarball:
@@ -41,6 +47,10 @@ enum PackageSource {
         return const Color(0xFF4A86CF);
       case PackageSource.snap:
         return const Color(0xFF22C55E);
+      case PackageSource.kdeWidget:
+        return const Color(0xFF3DAEE9);
+      case PackageSource.firmware:
+        return const Color(0xFF6366F1);
       case PackageSource.appImage:
         return const Color(0xFF10B981);
       case PackageSource.tarball:
@@ -60,6 +70,10 @@ enum PackageSource {
         return Icons.layers_outlined;
       case PackageSource.snap:
         return Icons.widgets_outlined;
+      case PackageSource.kdeWidget:
+        return Icons.extension_outlined;
+      case PackageSource.firmware:
+        return Icons.memory_rounded;
       case PackageSource.appImage:
         return Icons.apps_rounded;
       case PackageSource.tarball:

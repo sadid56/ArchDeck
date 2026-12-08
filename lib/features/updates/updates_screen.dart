@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/package_item.dart';
+import '../../shared/widgets/app_button.dart';
 import '../../shared/widgets/empty_state_view.dart';
 import 'updates_service.dart';
 
@@ -41,7 +42,7 @@ class _UpdatesScreenState extends ConsumerState<UpdatesScreen> {
         state.isChecking ? 'Checking...' : _formatLastChecked(state.lastChecked);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
+      padding: const EdgeInsets.fromLTRB(28, 22, 28, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -51,7 +52,7 @@ class _UpdatesScreenState extends ConsumerState<UpdatesScreen> {
                 'Updates',
                 style: Theme.of(context)
                     .textTheme
-                    .titleLarge
+                    .headlineSmall
                     ?.copyWith(fontWeight: FontWeight.w700),
               ),
               if (checkedLabel.isNotEmpty) ...[
@@ -64,38 +65,25 @@ class _UpdatesScreenState extends ConsumerState<UpdatesScreen> {
                 ),
               ],
               const Spacer(),
-              FilledButton.tonalIcon(
-                onPressed: state.isChecking || state.isUpdating
-                    ? null
-                    : notifier.checkAll,
-                icon: state.isChecking
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.refresh_rounded, size: 18),
-                label: const Text('Check Updates'),
+              AppButton(
+                label: 'Check Updates',
+                icon: Icons.refresh_rounded,
+                variant: AppButtonVariant.tonal,
+                isPill: true,
+                isLoading: state.isChecking,
+                onPressed: state.isUpdating ? null : notifier.checkAll,
               ),
               const SizedBox(width: 10),
-              FilledButton.icon(
-                onPressed: state.updates.isEmpty ||
-                        state.isChecking ||
-                        state.isUpdating
+              AppButton(
+                label: state.isUpdating
+                    ? 'Updating...'
+                    : 'Update All (${state.updates.length})',
+                icon: Icons.system_update_alt_rounded,
+                isPill: true,
+                isLoading: state.isUpdating,
+                onPressed: state.updates.isEmpty || state.isChecking
                     ? null
                     : notifier.updateAll,
-                icon: state.isUpdating
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.system_update_alt_rounded, size: 18),
-                label: Text(
-                  state.isUpdating
-                      ? 'Updating...'
-                      : 'Update All (${state.updates.length})',
-                ),
               ),
             ],
           ),
@@ -111,11 +99,12 @@ class _UpdatesScreenState extends ConsumerState<UpdatesScreen> {
                         title: 'Your system is up to date',
                         subtitle:
                             'No pending updates across Pacman, AUR, Flatpak, Snap, or AppImages.',
-                        action: FilledButton.tonalIcon(
+                        action: AppButton(
+                          label: 'Check Again',
+                          icon: Icons.refresh_rounded,
+                          variant: AppButtonVariant.tonal,
                           onPressed:
                               state.isChecking ? null : notifier.checkAll,
-                          icon: const Icon(Icons.refresh_rounded, size: 18),
-                          label: const Text('Check Again'),
                         ),
                       )
                     : ListView(

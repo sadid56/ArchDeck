@@ -1,7 +1,7 @@
-import 'package:pkgbay/core/models/package_item.dart';
-import 'package:pkgbay/core/services/shell_service.dart';
-import 'package:pkgbay/core/utils/desktop_entry_helper.dart';
-import 'package:pkgbay/features/tarball/tarball_service.dart';
+import 'package:archdeck/core/models/package_item.dart';
+import 'package:archdeck/core/services/shell_service.dart';
+import 'package:archdeck/core/utils/desktop_entry_helper.dart';
+import 'package:archdeck/features/tarball/tarball_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

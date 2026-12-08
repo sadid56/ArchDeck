@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="assets/icon/pkgbay_icon.png" alt="PkgBay Logo" width="84" height="84" />
-  <h1>PkgBay</h1>
+  <img src="assets/icon/archdeck_icon.png" alt="ArchDeck Logo" width="84" height="84" />
+  <h1>ArchDeck</h1>
   <p>Unified Package &amp; Application Manager for Arch Linux &amp; KDE Plasma</p>
 </div>
 
@@ -25,6 +25,14 @@
 
 ## Getting Started (Arch Linux)
 
+Install the Linux desktop build dependencies:
+
+```bash
+sudo pacman -S --needed clang cmake ninja pkgconf gtk3
+```
+
+Generate the Linux runner (first time only) and launch the native desktop app:
+
 ```bash
 flutter create --platforms=linux .
 flutter pub get
@@ -35,5 +43,7 @@ flutter run -d linux
 
 ```bash
 flutter build linux --release
+# Binary: build/linux/x64/release/bundle/archdeck
+
 flutter test
 ```

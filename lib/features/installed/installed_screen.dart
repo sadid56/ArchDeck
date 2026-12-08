@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/package_item.dart';
 import '../../core/services/shell_service.dart';
+import '../../shared/widgets/app_button.dart';
+import '../../shared/widgets/app_search_field.dart';
 import '../../shared/widgets/empty_state_view.dart';
 import '../../shared/widgets/package_card.dart';
 import '../../shared/widgets/source_filter_dropdown.dart';
@@ -127,11 +129,38 @@ class _InstalledScreenState extends ConsumerState<InstalledScreen> {
   @override
   Widget build(BuildContext context) {
     final isBusy = ref.watch(shellServiceProvider.select((s) => s.isRunning));
+    final backends = ref.watch(availableBackendsProvider).valueOrNull;
     final scheme = Theme.of(context).colorScheme;
     final items = _filteredItems;
 
+    final visibleSources = <PackageSource>[
+      if ((backends?.hasPacman ?? false) ||
+          _allInstalled.any((e) => e.source == PackageSource.pacman))
+        PackageSource.pacman,
+      if ((backends?.hasPacman ?? false) ||
+          (backends?.hasAnyAurHelper ?? false) ||
+          _allInstalled.any((e) => e.source == PackageSource.aur))
+        PackageSource.aur,
+      if ((backends?.hasChaoticAur ?? false) ||
+          _allInstalled.any((e) => e.source == PackageSource.chaoticAur))
+        PackageSource.chaoticAur,
+      if ((backends?.hasFlatpak ?? false) ||
+          _allInstalled.any((e) => e.source == PackageSource.flatpak))
+        PackageSource.flatpak,
+      if ((backends?.hasSnap ?? false) ||
+          _allInstalled.any((e) => e.source == PackageSource.snap))
+        PackageSource.snap,
+      PackageSource.appImage,
+      PackageSource.tarball,
+    ];
+
+    final effectiveSelected =
+        _selectedSource == null || visibleSources.contains(_selectedSource)
+            ? _selectedSource
+            : null;
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
+      padding: const EdgeInsets.fromLTRB(28, 22, 28, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -142,19 +171,17 @@ class _InstalledScreenState extends ConsumerState<InstalledScreen> {
                   'Installed',
                   style: Theme.of(context)
                       .textTheme
-                      .titleLarge
+                      .headlineSmall
                       ?.copyWith(fontWeight: FontWeight.w700),
                 ),
               ),
               if (_bulkMode && _selectedIds.isNotEmpty) ...[
-                FilledButton.icon(
+                AppButton(
+                  label: 'Remove (${_selectedIds.length})',
+                  icon: Icons.delete_outline_rounded,
+                  variant: AppButtonVariant.destructive,
+                  isPill: true,
                   onPressed: isBusy ? null : _removeSelected,
-                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                  label: Text('Remove (${_selectedIds.length})'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: scheme.error,
-                    foregroundColor: scheme.onError,
-                  ),
                 ),
                 const SizedBox(width: 8),
               ],
@@ -179,82 +206,66 @@ class _InstalledScreenState extends ConsumerState<InstalledScreen> {
                 ),
                 const SizedBox(width: 4),
               ],
-              FilledButton.tonalIcon(
-                onPressed: items.isEmpty && !_bulkMode
-                    ? null
-                    : () {
-                        setState(() {
-                          _bulkMode = !_bulkMode;
-                          _selectedIds.clear();
-                        });
-                      },
-                icon: Icon(
-                  _bulkMode
+              if (items.isNotEmpty || _bulkMode) ...[
+                AppButton(
+                  label: _bulkMode ? 'Done' : 'Select',
+                  icon: _bulkMode
                       ? Icons.close_rounded
                       : Icons.check_box_outlined,
-                  size: 18,
+                  variant: AppButtonVariant.tonal,
+                  isPill: true,
+                  onPressed: () {
+                    setState(() {
+                      _bulkMode = !_bulkMode;
+                      _selectedIds.clear();
+                    });
+                  },
                 ),
-                label: Text(_bulkMode ? 'Done' : 'Select'),
-              ),
-              const SizedBox(width: 8),
-              IconButton.filledTonal(
-                tooltip: 'Refresh Installed List',
-                onPressed: _isLoading ? null : _loadInstalled,
-                icon: const Icon(Icons.refresh_rounded, size: 20),
+                const SizedBox(width: 8),
+              ],
+              AppButton(
+                label: 'Refresh',
+                icon: Icons.refresh_rounded,
+                variant: AppButtonVariant.tonal,
+                isPill: true,
+                isLoading: _isLoading,
+                onPressed: _loadInstalled,
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
           Row(
             children: [
               Expanded(
-                child: Container(
-                  height: 46,
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerHigh,
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Row(
-                    children: [
-                      Icon(Icons.search_rounded,
-                          size: 20, color: scheme.onSurfaceVariant),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextField(
-                          controller: _filterController,
-                          onChanged: (_) => setState(() {}),
-                          decoration: const InputDecoration(
-                            hintText: 'Filter installed packages...',
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            filled: false,
-                            contentPadding: EdgeInsets.zero,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                child: AppSearchField(
+                  controller: _filterController,
+                  height: 48,
+                  hintText: 'Search installed...',
+                  onChanged: (_) => setState(() {}),
+                  onClear: () => setState(() {}),
                 ),
               ),
               const SizedBox(width: 12),
               SourceFilterDropdown<PackageSource?>(
-                height: 46,
-                value: _selectedSource,
+                height: 48,
+                value: effectiveSelected,
                 options: [
                   SourceFilterOption<PackageSource?>(
                     value: null,
-                    label: 'All (${_allInstalled.length})',
+                    label: _allInstalled.isEmpty
+                        ? 'All Sources'
+                        : 'All (${_allInstalled.length})',
                     icon: Icons.apps_rounded,
                   ),
-                  ...PackageSource.values.map((source) {
+                  ...visibleSources.map((source) {
                     final count = _allInstalled
                         .where((e) => e.source == source)
                         .length;
                     return SourceFilterOption<PackageSource?>(
                       value: source,
-                      label: '${source.label} ($count)',
+                      label: count > 0
+                          ? '${source.label} ($count)'
+                          : source.label,
                       icon: source.icon,
                     );
                   }),

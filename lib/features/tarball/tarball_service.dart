@@ -55,7 +55,7 @@ class TarballService {
   /// executable binary and highest-resolution square PNG or SVG icon.
   Future<TarballInspection> inspect(String filePath) async {
     final tempDir =
-        '/tmp/pkgbay_tarball_${DateTime.now().millisecondsSinceEpoch}';
+        '/tmp/archdeck_tarball_${DateTime.now().millisecondsSinceEpoch}';
     await Directory(tempDir).create(recursive: true);
 
     // Prefer native `tar` (handles .tar.zst, .tar.xz, .tar.gz natively on Arch)
@@ -230,34 +230,66 @@ class TarballService {
   }
 
   /// Smart icon heuristic detector: prioritizes `/icons/` or `/pixmaps/`,
-  /// prefers `.svg` or highest-resolution square `.png`.
+  /// avoids internal extension/theme sub-icons, matches app name tokens,
+  /// and prefers `.svg` or highest-resolution square `.png`.
   Future<String?> _detectBestIcon(
     String rootDir,
     String appName,
     String? desktopIconName,
   ) async {
     final slug = DesktopEntryHelper.slugify(appName);
+    final tokens = slug.split('-').where((t) => t.length >= 3).toList();
+    final primaryToken = tokens.isNotEmpty ? tokens.first : slug;
     final candidates = <_ScoredFile>[];
 
     await for (final entity
         in Directory(rootDir).list(recursive: true, followLinks: true)) {
       if (entity is! File) continue;
-      final lower = entity.path.toLowerCase();
+      final rel = p.relative(entity.path, from: rootDir);
+      final lower = rel.toLowerCase();
       if (!lower.endsWith('.svg') && !lower.endsWith('.png')) continue;
 
       int score = 0;
       final base = p.basenameWithoutExtension(lower);
+      final depth = p.split(rel).length;
 
-      if (lower.contains('/icons/') || lower.contains('/pixmaps/')) score += 80;
-      if (lower.contains('hicolor')) score += 30;
-      if (base == slug || base.contains(slug)) score += 60;
+      // Strongly penalize internal extension, theme, and UI-widget icons
+      if (lower.contains('/extensions/') ||
+          lower.contains('/node_modules/') ||
+          lower.contains('/themes/') ||
+          lower.contains('/contrib/') ||
+          lower.contains('/files/') ||
+          lower.contains('ambient-glow')) {
+        score -= 220;
+      }
+
+      if (lower.contains('usr/share/icons/') ||
+          lower.contains('/pixmaps/') ||
+          lower.contains('hicolor')) {
+        score += 110;
+      } else if (lower.contains('/icons/')) {
+        score += 40;
+      }
+      if (depth <= 2) score += 60;
+      score -= depth * 4;
+
+      if (base == slug) {
+        score += 140;
+      } else if (base.contains(slug)) {
+        score += 100;
+      } else if (primaryToken.isNotEmpty && base.contains(primaryToken)) {
+        score += 90;
+      }
+      if (base.contains('logo') || base.endsWith('-icon')) {
+        score += 35;
+      }
       if (desktopIconName != null &&
           base == desktopIconName.toLowerCase()) {
-        score += 120;
+        score += 140;
       }
 
       if (lower.endsWith('.svg')) {
-        score += 200; // Vector SVG preferred
+        score += 160; // Vector SVG preferred
       } else if (lower.endsWith('.png')) {
         final dims = await _readPngDimensions(entity);
         if (dims != null) {
@@ -359,7 +391,7 @@ class TarballService {
       iconPath: installedIconPath,
       comment: comment,
       categories: categories,
-      customSlug: 'pkgbay-$slug',
+      customSlug: 'archdeck-$slug',
     );
     _shell.appendLog('Created desktop entry: $desktopPath');
 
