@@ -46,12 +46,26 @@
 
 ---
 
-## Building on Arch Linux
+## Installation (Recommended)
 
-### Required Dependencies
+Download the latest `.pkg.tar.zst` package from [GitHub Releases](https://github.com/sadid56/ArchDeck/releases) and install it with `pacman` (all runtime dependencies are resolved automatically):
 
 ```bash
-sudo pacman -S --needed base-devel cmake extra-cmake-modules pkgconf qt6-base qt6-declarative qt6-svg kirigami kcoreaddons ki18n kpackage kauth kstatusnotifieritem kwindowsystem qqc2-desktop-style  polkit-kde-agent
+sudo pacman -U archdeck-*.pkg.tar.zst
+```
+
+---
+
+## Building from Source (Arch Linux)
+
+### Build & Runtime Dependencies
+
+```bash
+sudo pacman -S --needed \
+  base-devel cmake extra-cmake-modules pkgconf \
+  qt6-base qt6-declarative qt6-svg \
+  kirigami kcoreaddons ki18n kpackage kauth kstatusnotifieritem kwindowsystem qqc2-desktop-style \
+  pacman pacman-contrib qtermwidget polkit-kde-agent
 ```
 
 ### Optional Dependencies
