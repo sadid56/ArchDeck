@@ -69,10 +69,7 @@ void AppController::refreshInstalled() {
 
 void AppController::searchPackages(const QString &query) {
     const auto generation = ++m_searchGeneration;
-    if (query.trimmed().isEmpty()) {
-        m_exploreModel.clear();
-        return;
-    }
+    const QString trimmed = query.trimmed();
     setBusy(true);
     auto *watcher = new QFutureWatcher<QVector<PackageItem>>(this);
     connect(watcher, &QFutureWatcher<QVector<PackageItem>>::finished, this, [this, watcher, generation]() {
@@ -80,11 +77,28 @@ void AppController::searchPackages(const QString &query) {
         watcher->deleteLater();
         setBusy(false);
     });
-    watcher->setFuture(QtConcurrent::run(&m_pool, [this, query]() {
-        QVector<PackageItem> results = m_alpm.searchSync(query);
-        results.append(m_aur.searchAur(query));
+    watcher->setFuture(QtConcurrent::run(&m_pool, [this, trimmed]() {
+        if (trimmed.isEmpty()) {
+            QVector<PackageItem> results = m_alpm.listSync();
+            if (m_settings.enableFlatpak()) {
+                results.append(m_flatpak.listAvailable());
+            }
+            QVector<PackageItem> foreign;
+            for (const auto &pkg : m_alpm.listInstalled()) {
+                if (pkg.source == QStringLiteral("foreign")) {
+                    foreign.append(pkg);
+                }
+            }
+            if (m_settings.identifyAur() && !foreign.isEmpty()) {
+                m_aur.identifyForeignPackages(foreign);
+            }
+            results.append(foreign);
+            return results;
+        }
+        QVector<PackageItem> results = m_alpm.searchSync(trimmed);
+        results.append(m_aur.searchAur(trimmed));
         if (m_settings.enableFlatpak()) {
-            results.append(m_flatpak.search(query));
+            results.append(m_flatpak.search(trimmed));
         }
         return results;
     }));
@@ -122,7 +136,78 @@ void AppController::checkUpdates() {
 }
 
 void AppController::refreshWidgets() {
-    m_widgetsModel.setPackages(m_kdeWidgets.listInstalledWidgets());
+    searchWidgets(m_widgetQuery, false);
+}
+
+void AppController::searchWidgets(const QString &query, bool loadMore) {
+    if (loadMore) {
+        if (m_widgetsLoadingMore || !m_widgetsHasMore) return;
+        m_widgetsLoadingMore = true;
+        emit widgetsPaginationChanged();
+        const int nextPage = m_widgetPage + 1;
+        const int gen = m_widgetSearchGeneration;
+        m_kdeWidgets.fetchStoreWidgets(m_network, m_widgetQuery, nextPage, 20,
+                                       [this, gen, nextPage](QVector<PackageItem> items, bool hasMore, const QString &err) {
+            m_widgetsLoadingMore = false;
+            if (gen != m_widgetSearchGeneration) {
+                emit widgetsPaginationChanged();
+                return;
+            }
+            if (!err.isEmpty()) {
+                m_widgetsHasMore = false;
+                emit widgetsPaginationChanged();
+                emit toastRequested(QStringLiteral("KDE Store: ") + err, true);
+                return;
+            }
+            m_widgetPage = nextPage;
+            m_widgetsHasMore = hasMore;
+            m_widgetsModel.appendPackages(items);
+            emit widgetsPaginationChanged();
+        });
+        return;
+    }
+
+    const int gen = ++m_widgetSearchGeneration;
+    m_widgetQuery = query.trimmed();
+    m_widgetPage = 0;
+    m_widgetsHasMore = false;
+    m_widgetsLoadingMore = true;
+    emit widgetsPaginationChanged();
+
+    QVector<PackageItem> initial;
+    for (const auto &pkg : m_kdeWidgets.listInstalledWidgets()) {
+        if (m_widgetQuery.isEmpty() ||
+            pkg.name.contains(m_widgetQuery, Qt::CaseInsensitive) ||
+            pkg.description.contains(m_widgetQuery, Qt::CaseInsensitive) ||
+            pkg.id.contains(m_widgetQuery, Qt::CaseInsensitive)) {
+            initial.append(pkg);
+        }
+    }
+    m_widgetsModel.setPackages(initial);
+
+    m_kdeWidgets.fetchStoreWidgets(m_network, m_widgetQuery, 0, 20,
+                                   [this, gen](QVector<PackageItem> items, bool hasMore, const QString &err) {
+        m_widgetsLoadingMore = false;
+        if (gen != m_widgetSearchGeneration) {
+            emit widgetsPaginationChanged();
+            return;
+        }
+        if (!err.isEmpty()) {
+            m_widgetsHasMore = false;
+            emit widgetsPaginationChanged();
+            emit toastRequested(QStringLiteral("KDE Store: ") + err, true);
+            return;
+        }
+        m_widgetsHasMore = hasMore;
+        m_widgetsModel.appendPackages(items);
+        emit widgetsPaginationChanged();
+    });
+}
+
+void AppController::installStoreWidget(const QString &downloadUrl, const QString &name) {
+    m_kdeWidgets.installStoreWidget(m_network, downloadUrl, name, [this](bool ok) {
+        if (ok) refreshWidgets();
+    });
 }
 
 void AppController::refreshHealth() {
@@ -308,6 +393,8 @@ QVariantMap AppController::getPackageDetails(const QString &pkgId, const QString
         details.insert(QStringLiteral("installedFiles"), m_alpm.installedFiles(pkgId));
     } else if (source == QStringLiteral("aur")) {
         details.insert(QStringLiteral("requiredBy"), m_alpm.requiredBy(pkgId));
+    } else if (source == QStringLiteral("kde_store")) {
+        details = m_kdeWidgets.storeDetails(pkgId);
     }
     return details;
 }
@@ -344,20 +431,7 @@ void AppController::openPacnewDiff(const QString &pacnewPath) {
 }
 
 void AppController::checkSelfUpdate() {
-    QNetworkRequest req(QUrl(QStringLiteral("https://api.github.com/repos/sadid56/ArchDeck/releases/latest")));
-    req.setTransferTimeout(10000);
-    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("ArchDeck/") + QCoreApplication::applicationVersion());
-    req.setRawHeader("Accept", "application/vnd.github+json");
-    QNetworkReply *reply = m_network.get(req);
-    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-        reply->deleteLater();
-        if (reply->error() != QNetworkReply::NoError) {
-            emit toastRequested(QStringLiteral("Update check failed: %1").arg(reply->errorString()), true);
-            return;
-        }
-        const auto obj = QJsonDocument::fromJson(reply->readAll()).object();
-        QString tag = obj.value(QStringLiteral("tag_name")).toString().trimmed();
-        const QString releaseUrl = obj.value(QStringLiteral("html_url")).toString();
+    auto applyRelease = [this](const QString &tag, const QString &releaseUrl) {
         const QString cleanLatest = tag.startsWith(QLatin1Char('v')) ? tag.mid(1) : tag;
         const QVersionNumber latestVer = QVersionNumber::fromString(cleanLatest);
         const QVersionNumber currentVer = QVersionNumber::fromString(QCoreApplication::applicationVersion());
@@ -381,6 +455,59 @@ void AppController::checkSelfUpdate() {
         if (available) {
             emit toastRequested(QStringLiteral("ArchDeck v%1 is available!").arg(cleanLatest), false);
         }
+    };
+
+    auto checkViaRedirectFallback = [this, applyRelease]() {
+        QNetworkRequest fallbackReq(QUrl(QStringLiteral("https://github.com/sadid56/ArchDeck/releases/latest")));
+        fallbackReq.setTransferTimeout(10000);
+        fallbackReq.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+        fallbackReq.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("ArchDeck/") + QCoreApplication::applicationVersion());
+        QNetworkReply *fallbackReply = m_network.head(fallbackReq);
+        connect(fallbackReply, &QNetworkReply::finished, this, [this, fallbackReply, applyRelease]() {
+            fallbackReply->deleteLater();
+            const QUrl location = fallbackReply->header(QNetworkRequest::LocationHeader).toUrl();
+            const QString locationStr = location.isRelative()
+                ? QUrl(QStringLiteral("https://github.com")).resolved(location).toString()
+                : location.toString();
+            const int tagIdx = locationStr.indexOf(QStringLiteral("/releases/tag/"));
+            if (tagIdx != -1) {
+                QString tag = locationStr.mid(tagIdx + QStringLiteral("/releases/tag/").size());
+                const int qIdx = tag.indexOf(QLatin1Char('?'));
+                if (qIdx != -1) {
+                    tag = tag.left(qIdx);
+                }
+                if (!tag.isEmpty()) {
+                    applyRelease(tag, locationStr);
+                    return;
+                }
+            }
+            const QString errMsg = fallbackReply->error() != QNetworkReply::NoError
+                ? fallbackReply->errorString()
+                : QStringLiteral("Could not resolve latest release tag.");
+            emit toastRequested(QStringLiteral("Update check failed: %1").arg(errMsg), true);
+        });
+    };
+
+    QNetworkRequest req(QUrl(QStringLiteral("https://api.github.com/repos/sadid56/ArchDeck/releases/latest")));
+    req.setTransferTimeout(10000);
+    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("ArchDeck/") + QCoreApplication::applicationVersion());
+    req.setRawHeader("Accept", "application/vnd.github+json");
+    QNetworkReply *reply = m_network.get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, applyRelease, checkViaRedirectFallback]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            if (status == 403 || status == 429) {
+                checkViaRedirectFallback();
+                return;
+            }
+            emit toastRequested(QStringLiteral("Update check failed: %1").arg(reply->errorString()), true);
+            return;
+        }
+        const auto obj = QJsonDocument::fromJson(reply->readAll()).object();
+        const QString tag = obj.value(QStringLiteral("tag_name")).toString().trimmed();
+        const QString releaseUrl = obj.value(QStringLiteral("html_url")).toString();
+        applyRelease(tag, releaseUrl);
     });
 }
 

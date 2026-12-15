@@ -28,6 +28,7 @@ PackageItem packageFromAlpm(alpm_pkg_t *pkg, const QString &repo, bool isInstall
     PackageItem item;
     item.id = QString::fromUtf8(alpm_pkg_get_name(pkg));
     item.name = item.id;
+    item.iconName = item.id;
     item.version = QString::fromUtf8(alpm_pkg_get_version(pkg));
     item.description = QString::fromUtf8(alpm_pkg_get_desc(pkg) ? alpm_pkg_get_desc(pkg) : "");
     item.url = QString::fromUtf8(alpm_pkg_get_url(pkg) ? alpm_pkg_get_url(pkg) : "");
@@ -78,6 +79,28 @@ QVector<PackageItem> AlpmService::listInstalled() const {
     return result;
 }
 
+QVector<PackageItem> AlpmService::listSync() const {
+    QVector<PackageItem> result;
+    alpm_handle_t *handle = openAlpmHandle();
+    if (!handle) return result;
+
+    alpm_db_t *localDb = alpm_get_localdb(handle);
+    for (alpm_list_t *dbs = alpm_get_syncdbs(handle); dbs; dbs = alpm_list_next(dbs)) {
+        auto *db = static_cast<alpm_db_t *>(dbs->data);
+        const QString repoName = QString::fromUtf8(alpm_db_get_name(db));
+        for (alpm_list_t *i = alpm_db_get_pkgcache(db); i; i = alpm_list_next(i)) {
+            auto *pkg = static_cast<alpm_pkg_t *>(i->data);
+            if (!pkg) continue;
+            const char *pkgName = alpm_pkg_get_name(pkg);
+            const bool isInstalled = (alpm_db_get_pkg(localDb, pkgName) != nullptr);
+            result.append(packageFromAlpm(pkg, repoName, isInstalled));
+        }
+    }
+
+    alpm_release(handle);
+    return result;
+}
+
 QVector<PackageItem> AlpmService::searchSync(const QString &query) const {
     QVector<PackageItem> result;
     if (query.trimmed().isEmpty()) return result;
@@ -100,7 +123,6 @@ QVector<PackageItem> AlpmService::searchSync(const QString &query) const {
                 const char *pkgName = alpm_pkg_get_name(pkg);
                 const bool isInstalled = (alpm_db_get_pkg(localDb, pkgName) != nullptr);
                 result.append(packageFromAlpm(pkg, repoName, isInstalled));
-                if (result.size() >= 150) break;
             }
             alpm_list_free(matches);
         }

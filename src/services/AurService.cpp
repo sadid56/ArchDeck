@@ -66,6 +66,7 @@ QVector<PackageItem> AurService::searchAur(const QString &query) const {
             PackageItem item;
             item.id = parts[0].mid(4);
             item.name = item.id;
+            item.iconName = item.id;
             item.version = parts[1];
             item.description = lines[i + 1].trimmed();
             item.source = QStringLiteral("aur");

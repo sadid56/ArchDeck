@@ -21,35 +21,62 @@ Kirigami.ScrollablePage {
         }
     ]
 
-    header: ColumnLayout {
+    header: RowLayout {
+        id: headerRow
+        width: parent.width
         spacing: Kirigami.Units.smallSpacing
-        RowLayout {
+        readonly property int controlHeight: Math.max(filterField.implicitHeight, sourceBar.implicitHeight)
+
+        Item { width: Kirigami.Units.largeSpacing - parent.spacing }
+
+        Kirigami.SearchField {
+            id: filterField
             Layout.fillWidth: true
-            Layout.margins: Kirigami.Units.largeSpacing
-            Kirigami.SearchField {
-                id: filterField
-                Layout.fillWidth: true
-                placeholderText: i18n("Filter installed packages...")
-                onTextChanged: filterDebounce.restart()
+            Layout.minimumWidth: 200
+            Layout.preferredHeight: headerRow.controlHeight
+            Layout.topMargin: Kirigami.Units.largeSpacing
+            Layout.bottomMargin: Kirigami.Units.smallSpacing
+            Layout.alignment: Qt.AlignVCenter
+            placeholderText: i18n("Filter installed packages...")
+            background: Rectangle {
+                radius: Kirigami.Units.cornerRadius
+                Kirigami.Theme.colorSet: Kirigami.Theme.View
+                color: Kirigami.Theme.backgroundColor
+                border.width: 1
+                border.color: filterField.activeFocus
+                              ? Kirigami.Theme.highlightColor
+                              : Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.28)
             }
-            Timer {
-                id: filterDebounce
-                interval: 150
-                onTriggered: appController.installedModel.filterText = filterField.text
-            }
+            onTextChanged: filterDebounce.restart()
+        }
+        Timer {
+            id: filterDebounce
+            interval: 150
+            onTriggered: appController.installedModel.filterText = filterField.text
         }
         SourceFilterBar {
-            Layout.leftMargin: Kirigami.Units.largeSpacing
+            id: sourceBar
+            Layout.preferredHeight: headerRow.controlHeight
+            Layout.topMargin: Kirigami.Units.largeSpacing
             Layout.bottomMargin: Kirigami.Units.smallSpacing
+            Layout.alignment: Qt.AlignVCenter
             selectedSource: appController.installedModel.sourceFilter
             onSelectedSourceChanged: appController.installedModel.sourceFilter = selectedSource
         }
+
+        Item { width: Kirigami.Units.largeSpacing - parent.spacing }
     }
 
-    ListView {
+    GridView {
         id: listView
         model: appController.installedModel
-        spacing: Kirigami.Units.smallSpacing
+        readonly property int cols: width >= 800 ? 3 : (width >= 520 ? 2 : 1)
+        leftMargin: Kirigami.Units.largeSpacing
+        rightMargin: Kirigami.Units.largeSpacing
+        topMargin: Kirigami.Units.smallSpacing
+        bottomMargin: Kirigami.Units.largeSpacing
+        cellWidth: Math.floor((width - leftMargin - rightMargin) / cols)
+        cellHeight: 136
         reuseItems: true
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -60,21 +87,31 @@ Kirigami.ScrollablePage {
             visible: running
         }
 
-        delegate: PackageCard {
+        delegate: Item {
+            id: delegateRoot
             required property var model
             required property int index
-            width: listView.width - Kirigami.Units.largeSpacing * 2
-            pkgId: model.pkgId
-            name: model.name
-            version: model.version
-            description: model.installation ? model.repository + " (" + model.installation + ")  " + model.description : model.description
-            source: model.source
-            iconName: model.iconName
-            repository: model.repository
-            sizeFormatted: model.sizeFormatted
-            installed: true
-            onRemoveClicked: page.removeRequested(model.pkgId, model.source, model.installation)
-            onDetailsRequested: page.detailsRequested(appController.installedModel.get(index))
+            width: listView.cellWidth
+            height: listView.cellHeight
+
+            PackageCard {
+                id: card
+                anchors {
+                    fill: parent
+                    margins: Kirigami.Units.smallSpacing
+                }
+                pkgId: delegateRoot.model.pkgId
+                name: delegateRoot.model.name
+                version: delegateRoot.model.version
+                description: delegateRoot.model.installation ? delegateRoot.model.repository + " (" + delegateRoot.model.installation + ")  " + delegateRoot.model.description : delegateRoot.model.description
+                source: delegateRoot.model.source
+                iconName: delegateRoot.model.iconName
+                repository: delegateRoot.model.repository
+                sizeFormatted: delegateRoot.model.sizeFormatted
+                installed: true
+                onRemoveClicked: page.removeRequested(delegateRoot.model.pkgId, delegateRoot.model.source, delegateRoot.model.installation)
+                onDetailsRequested: page.detailsRequested(appController.installedModel.get(delegateRoot.index))
+            }
         }
     }
 }

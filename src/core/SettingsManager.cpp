@@ -3,6 +3,7 @@
 #include <QFile>
 #include <QStandardPaths>
 #include <QTextStream>
+#include <QUrl>
 
 namespace ArchDeck {
 
@@ -98,6 +99,28 @@ void SettingsManager::setAutoStartInTray(bool enabled) {
     } else {
         QFile::remove(path);
     }
+    emit settingsChanged();
+}
+
+QString SettingsManager::trayIconStyle() const {
+    return QSettings(QStringLiteral("ArchDeck"), QStringLiteral("ArchDeck")).value(QStringLiteral("trayIconStyle"), QStringLiteral("white")).toString();
+}
+
+void SettingsManager::setTrayIconStyle(const QString &style) {
+    if (trayIconStyle() == style) return;
+    QSettings(QStringLiteral("ArchDeck"), QStringLiteral("ArchDeck")).setValue(QStringLiteral("trayIconStyle"), style);
+    emit settingsChanged();
+}
+
+QString SettingsManager::customTrayIconPath() const {
+    return QSettings(QStringLiteral("ArchDeck"), QStringLiteral("ArchDeck")).value(QStringLiteral("customTrayIconPath")).toString();
+}
+
+void SettingsManager::setCustomTrayIconPath(const QString &path) {
+    const QUrl url(path);
+    const QString clean = url.isLocalFile() ? url.toLocalFile() : path;
+    if (customTrayIconPath() == clean) return;
+    QSettings(QStringLiteral("ArchDeck"), QStringLiteral("ArchDeck")).setValue(QStringLiteral("customTrayIconPath"), clean);
     emit settingsChanged();
 }
 

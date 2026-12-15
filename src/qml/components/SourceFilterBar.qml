@@ -18,14 +18,17 @@ RowLayout {
 
     spacing: Kirigami.Units.smallSpacing
 
-    Repeater {
+    Controls.ComboBox {
+        id: sourceCombo
+        Layout.fillHeight: true
         model: bar.sources
-        delegate: Controls.Button {
-            required property var modelData
-            text: modelData.label
-            checkable: true
-            checked: bar.selectedSource === modelData.id
-            onClicked: bar.selectedSource = modelData.id
+        textRole: "label"
+        valueRole: "id"
+        implicitWidth: Math.max(130, implicitContentWidth + leftPadding + rightPadding + indicator.width + Kirigami.Units.largeSpacing)
+        currentIndex: {
+            const idx = bar.sources.findIndex(s => s.id === bar.selectedSource)
+            return idx >= 0 ? idx : 0
         }
+        onActivated: bar.selectedSource = bar.sources[currentIndex].id
     }
 }

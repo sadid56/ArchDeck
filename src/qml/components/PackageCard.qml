@@ -52,81 +52,108 @@ Kirigami.AbstractCard {
         }
     }
 
-    contentItem: RowLayout {
-        spacing: Kirigami.Units.largeSpacing
+    padding: Kirigami.Units.mediumSpacing
+    contentItem: ColumnLayout {
+        spacing: 4
 
-        Kirigami.Icon {
-            source: card.iconName || "package-x-generic"
-            Layout.preferredWidth: Kirigami.Units.iconSizes.large
-            Layout.preferredHeight: Kirigami.Units.iconSizes.large
-        }
-
-        ColumnLayout {
+        RowLayout {
             Layout.fillWidth: true
-            spacing: 3
+            spacing: Kirigami.Units.mediumSpacing
 
-            RowLayout {
-                spacing: Kirigami.Units.smallSpacing
-                Controls.Label {
-                    text: card.name
-                    font.bold: true
-                    elide: Text.ElideRight
-                    Layout.maximumWidth: 360
-                }
-                Rectangle {
-                    color: Qt.rgba(Kirigami.Theme.highlightColor.r,
-                                   Kirigami.Theme.highlightColor.g,
-                                   Kirigami.Theme.highlightColor.b, 0.16)
-                    border.color: Qt.rgba(Kirigami.Theme.highlightColor.r,
-                                          Kirigami.Theme.highlightColor.g,
-                                          Kirigami.Theme.highlightColor.b, 0.35)
-                    border.width: 1
-                    radius: 6
-                    implicitWidth: sourceLabel.implicitWidth + 14
-                    implicitHeight: sourceLabel.implicitHeight + 4
+            Kirigami.Icon {
+                source: card.iconName || "package-x-generic"
+                fallback: "package-x-generic"
+                Layout.preferredWidth: Kirigami.Units.iconSizes.medium
+                Layout.preferredHeight: Kirigami.Units.iconSizes.medium
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.smallSpacing
+
                     Controls.Label {
-                        id: sourceLabel
-                        anchors.centerIn: parent
-                        text: card.source.toUpperCase()
-                        color: Kirigami.Theme.highlightColor
-                        font.pointSize: Kirigami.Theme.smallFont.pointSize
+                        text: card.name
                         font.bold: true
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+
+                    Rectangle {
+                        color: Qt.rgba(Kirigami.Theme.highlightColor.r,
+                                       Kirigami.Theme.highlightColor.g,
+                                       Kirigami.Theme.highlightColor.b, 0.16)
+                        border.color: Qt.rgba(Kirigami.Theme.highlightColor.r,
+                                              Kirigami.Theme.highlightColor.g,
+                                              Kirigami.Theme.highlightColor.b, 0.35)
+                        border.width: 1
+                        radius: 5
+                        implicitWidth: sourceLabel.implicitWidth + 10
+                        implicitHeight: sourceLabel.implicitHeight + 4
+                        Controls.Label {
+                            id: sourceLabel
+                            anchors.centerIn: parent
+                            text: card.source.toUpperCase()
+                            color: Kirigami.Theme.highlightColor
+                            font.pointSize: Kirigami.Theme.smallFont.pointSize - 1
+                            font.bold: true
+                        }
                     }
                 }
+
                 Controls.Label {
                     text: card.hasUpdate && card.newVersion
                           ? card.version + " → " + card.newVersion
                           : card.version
-                    opacity: 0.7
+                    opacity: 0.65
                     font.pointSize: Kirigami.Theme.smallFont.pointSize
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
                 }
-            }
-
-            Controls.Label {
-                text: card.description || card.repository
-                opacity: 0.78
-                elide: Text.ElideRight
-                Layout.fillWidth: true
-                visible: text.length > 0
             }
         }
 
         Controls.Label {
-            text: card.sizeFormatted
-            opacity: 0.65
-            visible: card.sizeFormatted !== "—"
+            text: card.description || card.repository
+            opacity: 0.78
+            wrapMode: Text.WordWrap
+            maximumLineCount: 2
+            elide: Text.ElideRight
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            font.pointSize: Kirigami.Theme.smallFont.pointSize
+            visible: text.length > 0
         }
 
-        Controls.Button {
-            text: card.actionText || (card.hasUpdate ? i18n("Update") : (card.installed ? i18n("Remove") : i18n("Install")))
-            icon.name: card.hasUpdate ? "system-software-update" : (card.installed ? "edit-delete" : "download")
-            highlighted: !card.installed || card.hasUpdate
-            enabled: card.actionAvailable && !appController.shellRunner.running
-            onClicked: {
-                if (card.installed && !card.hasUpdate) {
-                    card.removeClicked()
-                } else {
-                    card.installClicked()
+        Item { Layout.fillHeight: true; visible: !(card.description || card.repository) }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.smallSpacing
+
+            Controls.Label {
+                text: card.sizeFormatted
+                opacity: 0.6
+                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                visible: card.sizeFormatted !== "—"
+            }
+
+            Item { Layout.fillWidth: true }
+
+            Controls.Button {
+                text: card.actionText || (card.hasUpdate ? i18n("Update") : (card.installed ? i18n("Remove") : i18n("Install")))
+                icon.name: card.hasUpdate ? "system-software-update" : (card.installed ? "edit-delete" : "download")
+                highlighted: !card.installed || card.hasUpdate
+                enabled: card.actionAvailable && !appController.shellRunner.running
+                onClicked: {
+                    if (card.installed && !card.hasUpdate) {
+                        card.removeClicked()
+                    } else {
+                        card.installClicked()
+                    }
                 }
             }
         }

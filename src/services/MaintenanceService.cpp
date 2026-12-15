@@ -1,6 +1,7 @@
 #include "MaintenanceService.h"
 #include <QDirIterator>
 #include <QFile>
+#include <QRegularExpression>
 
 namespace ArchDeck {
 
@@ -25,6 +26,21 @@ QVariantMap MaintenanceService::fetchSystemHealth() const {
     const auto cacheSizeRes = ShellRunner::runSync(QStringLiteral("du"), {QStringLiteral("-sh"), QStringLiteral("/var/cache/pacman/pkg")});
     const QString cacheSize = cacheSizeRes.stdOut.section(QLatin1Char('\t'), 0, 0).trimmed();
 
+    QString journalSize = QStringLiteral("Unknown");
+    const auto journalRes = ShellRunner::runSync(QStringLiteral("journalctl"), {QStringLiteral("--disk-usage")});
+    if (journalRes.success()) {
+        static const QRegularExpression sizeRe(QStringLiteral("([0-9]+(?:\\.[0-9]+)?\\s*[BKMGT]i?)"));
+        const auto match = sizeRe.match(journalRes.stdOut);
+        if (match.hasMatch()) {
+            journalSize = match.captured(1).simplified();
+        }
+    }
+    if (journalSize == QStringLiteral("Unknown")) {
+        const auto jDu = ShellRunner::runSync(QStringLiteral("du"), {QStringLiteral("-sh"), QStringLiteral("/var/log/journal")});
+        const QString duOut = jDu.stdOut.section(QLatin1Char('\t'), 0, 0).trimmed();
+        if (!duOut.isEmpty()) journalSize = duOut;
+    }
+
     QStringList pacnewFiles;
     QDirIterator it(QStringLiteral("/etc"),
                     {QStringLiteral("*.pacnew"), QStringLiteral("*.pacsave")},
@@ -40,6 +56,7 @@ QVariantMap MaintenanceService::fetchSystemHealth() const {
         {QStringLiteral("failedUnitCount"), failedUnitsRes.success() ? QString::number(failedUnits.size()) : QStringLiteral("Unknown")},
         {QStringLiteral("failedUnits"), failedUnits},
         {QStringLiteral("pacmanCacheSize"), cacheSize.isEmpty() ? QStringLiteral("Unknown") : cacheSize},
+        {QStringLiteral("journalSize"), journalSize},
         {QStringLiteral("dbLockStatus"), lockStatus},
         {QStringLiteral("pacnewCount"), pacnewFiles.size()},
         {QStringLiteral("pacnewFiles"), pacnewFiles},
@@ -61,13 +78,31 @@ void MaintenanceService::runTask(const QString &taskId, std::function<void(bool)
         m_runner->runInteractive(QStringLiteral("Review orphan removal"), QStringLiteral("/usr/bin/sudo"), args, done);
         return;
     }
-    m_runner->runPrivilegedKAuth(
-        QStringLiteral("Maintenance: %1").arg(taskId),
-        QStringLiteral("org.archdeck.auth.maintenance"),
-        {{QStringLiteral("task"), taskId}},
-        [done](bool ok, const QString &) {
-            if (done) done(ok);
-        });
+    if (taskId == QStringLiteral("clear_cache")) {
+        m_runner->runInteractive(QStringLiteral("Clean Package Cache"), QStringLiteral("/usr/bin/sudo"),
+            {QStringLiteral("/bin/sh"), QStringLiteral("-c"), QStringLiteral("/usr/bin/paccache -rk1 && /usr/bin/paccache -ruk0")}, done);
+        return;
+    }
+    if (taskId == QStringLiteral("clean_journal")) {
+        m_runner->runInteractive(QStringLiteral("Clean System Logs"), QStringLiteral("/usr/bin/sudo"),
+            {QStringLiteral("/usr/bin/journalctl"), QStringLiteral("--vacuum-time=2weeks")}, done);
+        return;
+    }
+    if (taskId == QStringLiteral("refresh_keys")) {
+        m_runner->runInteractive(QStringLiteral("Refresh Pacman Keyring"), QStringLiteral("/usr/bin/sudo"),
+            {QStringLiteral("/usr/bin/pacman-key"), QStringLiteral("--refresh-keys")}, done);
+        return;
+    }
+    if (taskId == QStringLiteral("rank_mirrors")) {
+        m_runner->runInteractive(QStringLiteral("Optimize Download Mirrors"), QStringLiteral("/usr/bin/sudo"),
+            {QStringLiteral("/usr/bin/reflector"), QStringLiteral("--latest"), QStringLiteral("10"),
+             QStringLiteral("--protocol"), QStringLiteral("https"), QStringLiteral("--sort"),
+             QStringLiteral("rate"), QStringLiteral("--save"), QStringLiteral("/etc/pacman.d/mirrorlist")}, done);
+        return;
+    }
+
+    emit m_runner->taskFinished(QStringLiteral("Maintenance"), false, QStringLiteral("Unknown maintenance task: ") + taskId);
+    if (done) done(false);
 }
 
 } // namespace ArchDeck

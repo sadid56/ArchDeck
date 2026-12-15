@@ -1,7 +1,6 @@
 #pragma once
 
 #include "core/ErrorLogModel.h"
-#include "core/SystemTools.h"
 #include "core/PackageListModel.h"
 #include "core/SettingsManager.h"
 #include "core/ShellRunner.h"
@@ -30,7 +29,6 @@ class AppController : public QObject {
     Q_PROPERTY(PackageListModel* widgetsModel READ widgetsModel CONSTANT)
     Q_PROPERTY(ErrorLogModel* errorLogModel READ errorLogModel CONSTANT)
     Q_PROPERTY(ShellRunner* shellRunner READ shellRunner CONSTANT)
-    Q_PROPERTY(SystemTools* systemTools READ systemTools CONSTANT)
     Q_PROPERTY(SettingsManager* settings READ settings CONSTANT)
     Q_PROPERTY(QStringList updateStatus READ updateStatus NOTIFY updateStatusChanged)
     Q_PROPERTY(bool busy READ isBusy NOTIFY busyChanged)
@@ -38,6 +36,8 @@ class AppController : public QObject {
     Q_PROPERTY(QVariantMap securityAudit READ securityAudit NOTIFY securityAuditChanged)
     Q_PROPERTY(QVariantList archNews READ archNews NOTIFY archNewsChanged)
     Q_PROPERTY(QVariantMap selfUpdateInfo READ selfUpdateInfo NOTIFY selfUpdateInfoChanged)
+    Q_PROPERTY(bool widgetsHasMore READ widgetsHasMore NOTIFY widgetsPaginationChanged)
+    Q_PROPERTY(bool widgetsLoadingMore READ widgetsLoadingMore NOTIFY widgetsPaginationChanged)
 
 public:
     explicit AppController(QObject *parent = nullptr);
@@ -50,7 +50,6 @@ public:
     PackageListModel *widgetsModel() { return &m_widgetsModel; }
     ErrorLogModel *errorLogModel() { return &m_errorLogModel; }
     ShellRunner *shellRunner() { return &m_shellRunner; }
-    SystemTools *systemTools() { return &m_systemTools; }
     SettingsManager *settings() { return &m_settings; }
 
     QStringList updateStatus() const { return m_updateStatus; }
@@ -59,11 +58,15 @@ public:
     QVariantMap securityAudit() const { return m_securityAudit; }
     QVariantList archNews() const { return m_archNews; }
     QVariantMap selfUpdateInfo() const { return m_selfUpdateInfo; }
+    bool widgetsHasMore() const { return m_widgetsHasMore; }
+    bool widgetsLoadingMore() const { return m_widgetsLoadingMore; }
 
     Q_INVOKABLE void refreshInstalled();
     Q_INVOKABLE void searchPackages(const QString &query);
     Q_INVOKABLE void checkUpdates();
     Q_INVOKABLE void refreshWidgets();
+    Q_INVOKABLE void searchWidgets(const QString &query, bool loadMore = false);
+    Q_INVOKABLE void installStoreWidget(const QString &downloadUrl, const QString &name);
     Q_INVOKABLE void refreshHealth();
     Q_INVOKABLE void refreshSecurity();
 
@@ -89,6 +92,7 @@ signals:
     void securityAuditChanged();
     void archNewsChanged();
     void selfUpdateInfoChanged();
+    void widgetsPaginationChanged();
     void aurPkgbuildLoaded(const QString &pkgId, const QString &pkgbuild);
     void toastRequested(const QString &message, bool isError);
 
@@ -97,7 +101,6 @@ private:
 
     SettingsManager m_settings;
     ShellRunner m_shellRunner;
-    SystemTools m_systemTools{&m_shellRunner, this};
     ErrorLogModel m_errorLogModel;
 
     PackageListModel m_installedModel;
@@ -117,6 +120,11 @@ private:
 
     quint64 m_searchGeneration = 0;
     quint64 m_installedGeneration = 0;
+    int m_widgetSearchGeneration = 0;
+    int m_widgetPage = 0;
+    QString m_widgetQuery;
+    bool m_widgetsHasMore = false;
+    bool m_widgetsLoadingMore = false;
     QString m_taskOutput;
     QStringList m_updateStatus;
     bool m_checking = false;

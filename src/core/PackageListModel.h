@@ -35,6 +35,8 @@ public:
     explicit PackageListModel(QObject *parent = nullptr);
 
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;
+    bool canFetchMore(const QModelIndex &parent = QModelIndex()) const override;
+    void fetchMore(const QModelIndex &parent = QModelIndex()) override;
     QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
     QHash<int, QByteArray> roleNames() const override;
 
@@ -58,8 +60,11 @@ signals:
 private:
     void rebuildFilter();
 
+    static constexpr int kPageSize = 20;
+
     QVector<PackageItem> m_all;
     QVector<int> m_filtered;
+    int m_visibleCount = 0;
     QString m_filterText;
     QString m_sourceFilter = QStringLiteral("all");
 };

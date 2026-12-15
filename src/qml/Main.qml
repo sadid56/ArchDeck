@@ -44,9 +44,21 @@ Kirigami.ApplicationWindow {
         detailsSheet.pkgName = pkg.name
         detailsSheet.version = pkg.version
         detailsSheet.source = pkg.source
+        detailsSheet.iconName = pkg.iconName || "package-x-generic"
         detailsSheet.description = pkg.description || ""
         detailsSheet.repository = pkg.repository || ""
-        detailsSheet.url = pkg.url || ""
+        detailsSheet.installation = pkg.installation || ""
+        detailsSheet.sizeFormatted = pkg.sizeFormatted || "—"
+        detailsSheet.installed = !!pkg.installed
+        detailsSheet.url = extra.storeUrl || pkg.url || ""
+        detailsSheet.author = extra.author || ""
+        detailsSheet.lastUpdated = extra.lastUpdated || ""
+        detailsSheet.rating = extra.rating ?? -1
+        detailsSheet.downloads = extra.downloads ?? -1
+        detailsSheet.comments = extra.comments ?? -1
+        detailsSheet.category = extra.category || ""
+        detailsSheet.previewImage = extra.previewImage || ""
+        detailsSheet.fullDescription = extra.fullDescription || ""
         detailsSheet.dependsOn = extra.dependsOn || []
         detailsSheet.requiredBy = extra.requiredBy || []
         detailsSheet.installedFiles = extra.installedFiles || []
@@ -60,7 +72,7 @@ Kirigami.ApplicationWindow {
     function switchPage(index) {
         const pages = [explorePage, installedPage, updatesPage, localInstallerPage,
                        widgetsPage, maintenancePage, securityPage, errorLogsPage,
-                       settingsPage, systemPage]
+                       settingsPage]
         if (index < 0 || index >= pages.length) return
         currentPageIndex = index
         pageStack.clear()
@@ -91,19 +103,24 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    globalDrawer: Kirigami.GlobalDrawer {
+    globalDrawer: Kirigami.OverlayDrawer {
         id: navDrawer
-        isMenu: false
+        edge: Qt.LeftEdge
         modal: false
-        width: 240
-        collapsible: true
+        width: 256
+        drawerOpen: true
+        topPadding: 0
+        bottomPadding: 0
+        leftPadding: 0
+        rightPadding: 0
 
         background: Rectangle {
+            Kirigami.Theme.colorSet: Kirigami.Theme.View
             color: Qt.rgba(
-                Kirigami.Theme.alternateBackgroundColor.r,
-                Kirigami.Theme.alternateBackgroundColor.g,
-                Kirigami.Theme.alternateBackgroundColor.b,
-                0.65
+                Kirigami.Theme.backgroundColor.r,
+                Kirigami.Theme.backgroundColor.g,
+                Kirigami.Theme.backgroundColor.b,
+                0.72
             )
             Rectangle {
                 anchors.right: parent.right
@@ -114,97 +131,89 @@ Kirigami.ApplicationWindow {
                     Kirigami.Theme.textColor.r,
                     Kirigami.Theme.textColor.g,
                     Kirigami.Theme.textColor.b,
-                    0.18
+                    0.12
                 )
-                opacity: 0.5
             }
         }
 
-        header: Kirigami.AbstractApplicationHeader {
-            contentItem: RowLayout {
-                spacing: Kirigami.Units.smallSpacing
-                Kirigami.Icon {
-                    source: "archdeck"
-                    Layout.preferredWidth: 28
-                    Layout.preferredHeight: 28
+        contentItem: ColumnLayout {
+            spacing: 0
+
+            ListView {
+                id: navList
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                topMargin: Kirigami.Units.mediumSpacing
+                bottomMargin: Kirigami.Units.largeSpacing
+                spacing: 2
+                Controls.ScrollBar.vertical: Controls.ScrollBar {}
+
+                model: [
+                    { title: i18n("Explore"), iconName: "system-search", pageIndex: 0, sectionName: i18n("Packages") },
+                    { title: i18n("Installed"), iconName: "package-x-generic", pageIndex: 1, sectionName: i18n("Packages") },
+                    { title: i18n("Updates"), iconName: "system-software-update", pageIndex: 2, sectionName: i18n("Packages") },
+                    { title: i18n("Local Installer"), iconName: "document-open", pageIndex: 3, sectionName: i18n("Install & Extend") },
+                    { title: i18n("KDE Widgets"), iconName: "plasma", pageIndex: 4, sectionName: i18n("Install & Extend") },
+                    { title: i18n("Maintenance"), iconName: "tools-wizard", pageIndex: 5, sectionName: i18n("System & Maintenance") },
+                    { title: i18n("Security"), iconName: "security-high", pageIndex: 6, sectionName: i18n("System & Maintenance") },
+                    { title: i18n("Activity History"), iconName: "view-history", pageIndex: 7, sectionName: i18n("System & Maintenance") },
+                    { title: i18n("Settings"), iconName: "configure", pageIndex: 8, sectionName: i18n("Preferences") }
+                ]
+
+                section.property: "sectionName"
+                section.criteria: ViewSection.FullString
+                section.delegate: Kirigami.ListSectionHeader {
+                    required property string section
+                    width: navList.width
+                    text: section
+                    leftPadding: Kirigami.Units.largeSpacing
+                    rightPadding: Kirigami.Units.largeSpacing
+                    topPadding: Kirigami.Units.largeSpacing
+                    bottomPadding: Kirigami.Units.smallSpacing
                 }
-                ColumnLayout {
-                    spacing: 0
-                    Kirigami.Heading {
-                        text: i18n("ArchDeck")
-                        level: 4
-                    }
-                    Controls.Label {
-                        text: i18n("KDE Plasma • Arch Linux")
-                        font.pointSize: Kirigami.Theme.smallFont.pointSize
-                        opacity: 0.7
+
+                delegate: Item {
+                    required property var modelData
+                    width: navList.width
+                    height: navItem.implicitHeight + 4
+
+                    Controls.ItemDelegate {
+                        id: navItem
+                        readonly property bool active: root.currentPageIndex === modelData.pageIndex
+                        topPadding: Kirigami.Units.mediumSpacing
+                        bottomPadding: Kirigami.Units.mediumSpacing
+                        leftPadding: Kirigami.Units.mediumSpacing
+                        rightPadding: Kirigami.Units.mediumSpacing
+                        spacing: Kirigami.Units.mediumSpacing
+                        anchors {
+                            left: parent.left
+                            right: parent.right
+                            leftMargin: Kirigami.Units.smallSpacing
+                            rightMargin: Kirigami.Units.smallSpacing
+                            verticalCenter: parent.verticalCenter
+                        }
+                        text: modelData.title
+                        icon.name: modelData.iconName
+                        icon.color: active ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+                        palette.buttonText: active ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+                        palette.text: active ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+                        palette.windowText: active ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+                        background: Rectangle {
+                            radius: Kirigami.Units.cornerRadius
+                            color: navItem.active
+                                   ? Kirigami.Theme.highlightColor
+                                   : (navItem.hovered
+                                      ? Qt.rgba(Kirigami.Theme.highlightColor.r, Kirigami.Theme.highlightColor.g, Kirigami.Theme.highlightColor.b, 0.22)
+                                      : "transparent")
+                            border.width: !navItem.active && navItem.hovered ? 1 : 0
+                            border.color: Kirigami.Theme.highlightColor
+                        }
+                        onClicked: root.switchPage(modelData.pageIndex)
                     }
                 }
             }
         }
-
-        actions: [
-            Kirigami.Action {
-                text: i18n("System")
-                icon.name: "preferences-system"
-                checked: root.currentPageIndex === 9
-                onTriggered: root.switchPage(9)
-            },
-            Kirigami.Action {
-                text: i18n("Explore")
-                icon.name: "system-search"
-                checked: root.currentPageIndex === 0
-                onTriggered: root.switchPage(0)
-            },
-            Kirigami.Action {
-                text: i18n("Installed")
-                icon.name: "package-x-generic"
-                checked: root.currentPageIndex === 1
-                onTriggered: root.switchPage(1)
-            },
-            Kirigami.Action {
-                text: i18n("Updates")
-                icon.name: "system-software-update"
-                checked: root.currentPageIndex === 2
-                onTriggered: root.switchPage(2)
-            },
-            Kirigami.Action {
-                text: i18n("Local Installer")
-                icon.name: "document-open"
-                checked: root.currentPageIndex === 3
-                onTriggered: root.switchPage(3)
-            },
-            Kirigami.Action {
-                text: i18n("KDE Widgets")
-                icon.name: "plasma"
-                checked: root.currentPageIndex === 4
-                onTriggered: root.switchPage(4)
-            },
-            Kirigami.Action {
-                text: i18n("Maintenance")
-                icon.name: "tools-wizard"
-                checked: root.currentPageIndex === 5
-                onTriggered: root.switchPage(5)
-            },
-            Kirigami.Action {
-                text: i18n("Security")
-                icon.name: "security-high"
-                checked: root.currentPageIndex === 6
-                onTriggered: root.switchPage(6)
-            },
-            Kirigami.Action {
-                text: i18n("Activity History")
-                icon.name: "dialog-warning"
-                checked: root.currentPageIndex === 7
-                onTriggered: root.switchPage(7)
-            },
-            Kirigami.Action {
-                text: i18n("Settings")
-                icon.name: "configure"
-                checked: root.currentPageIndex === 8
-                onTriggered: root.switchPage(8)
-            }
-        ]
     }
 
     pageStack.initialPage: explorePage
@@ -224,18 +233,16 @@ Kirigami.ApplicationWindow {
             onRemoveRequested: (id, src, scope) => root.requestRemove(id, src, scope)
             onDetailsRequested: (pkg) => root.openDetails(pkg)
         }
-        SystemPage { id: systemPage }
         UpdatesPage { id: updatesPage }
         LocalInstallerPage { id: localInstallerPage }
-        WidgetsPage { id: widgetsPage }
+        WidgetsPage {
+            id: widgetsPage
+            onDetailsRequested: (pkg) => root.openDetails(pkg)
+        }
         MaintenancePage { id: maintenancePage }
         SecurityPage { id: securityPage }
         ErrorLogsPage { id: errorLogsPage }
         SettingsPage { id: settingsPage }
-    }
-
-    footer: LiveConsoleDrawer {
-        id: consoleDrawer
     }
 
     RemovalRiskDialog {

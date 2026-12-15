@@ -1,4 +1,5 @@
 #include "PackageListModel.h"
+#include <algorithm>
 
 namespace ArchDeck {
 
@@ -9,7 +10,24 @@ int PackageListModel::rowCount(const QModelIndex &parent) const {
     if (parent.isValid()) {
         return 0;
     }
-    return m_filtered.size();
+    return m_visibleCount;
+}
+
+bool PackageListModel::canFetchMore(const QModelIndex &parent) const {
+    if (parent.isValid()) {
+        return false;
+    }
+    return m_visibleCount < m_filtered.size();
+}
+
+void PackageListModel::fetchMore(const QModelIndex &parent) {
+    if (parent.isValid() || m_visibleCount >= m_filtered.size()) {
+        return;
+    }
+    const int nextCount = std::min<int>(m_visibleCount + kPageSize, m_filtered.size());
+    beginInsertRows(QModelIndex(), m_visibleCount, nextCount - 1);
+    m_visibleCount = nextCount;
+    endInsertRows();
 }
 
 QVariant PackageListModel::data(const QModelIndex &index, int role) const {
@@ -79,14 +97,47 @@ void PackageListModel::setPackages(QVector<PackageItem> packages) {
 }
 
 void PackageListModel::appendPackages(const QVector<PackageItem> &packages) {
+    if (packages.isEmpty()) return;
+    const int startAll = m_all.size();
     m_all.append(packages);
-    rebuildFilter();
+
+    const QString query = m_filterText.trimmed();
+    const bool allSources = m_sourceFilter.isEmpty() || m_sourceFilter == QStringLiteral("all");
+    QVector<int> added;
+    for (int i = startAll; i < m_all.size(); ++i) {
+        const auto &pkg = m_all[i];
+        if (!allSources && pkg.source != m_sourceFilter) continue;
+        if (!query.isEmpty() &&
+            !pkg.name.contains(query, Qt::CaseInsensitive) &&
+            !pkg.description.contains(query, Qt::CaseInsensitive) &&
+            !pkg.id.contains(query, Qt::CaseInsensitive)) {
+            continue;
+        }
+        added.append(i);
+    }
+    if (added.isEmpty()) return;
+
+    const bool allPreviouslyVisible = (m_visibleCount == m_filtered.size());
+    const int prevFilteredSize = m_filtered.size();
+    m_filtered.append(added);
+    if (allPreviouslyVisible || m_visibleCount < kPageSize) {
+        const int newVisible = std::min<int>(m_visibleCount + added.size(), m_filtered.size());
+        if (newVisible > m_visibleCount) {
+            beginInsertRows(QModelIndex(), m_visibleCount, newVisible - 1);
+            m_visibleCount = newVisible;
+            endInsertRows();
+        }
+    }
+    if (m_filtered.size() != prevFilteredSize) {
+        emit countChanged();
+    }
 }
 
 void PackageListModel::clear() {
     beginResetModel();
     m_all.clear();
     m_filtered.clear();
+    m_visibleCount = 0;
     endResetModel();
     emit countChanged();
 }
@@ -133,6 +184,7 @@ void PackageListModel::rebuildFilter() {
         }
         m_filtered.append(i);
     }
+    m_visibleCount = std::min<int>(kPageSize, m_filtered.size());
     endResetModel();
     emit countChanged();
 }

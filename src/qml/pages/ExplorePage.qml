@@ -10,38 +10,68 @@ Kirigami.ScrollablePage {
     signal removeRequested(string pkgId, string source, string scope)
     signal detailsRequested(var pkg)
 
-    header: ColumnLayout {
-        spacing: Kirigami.Units.smallSpacing
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.margins: Kirigami.Units.largeSpacing
-            spacing: Kirigami.Units.smallSpacing
+    Component.onCompleted: appController.searchPackages("")
 
-            Kirigami.SearchField {
-                id: searchField
-                Layout.fillWidth: true
-                placeholderText: i18n("Search Pacman, AUR, Flatpak...")
-                onAccepted: appController.searchPackages(text)
+    header: RowLayout {
+        id: headerRow
+        width: parent.width
+        spacing: Kirigami.Units.smallSpacing
+        readonly property int controlHeight: Math.max(searchField.implicitHeight, sourceBar.implicitHeight)
+
+        Item { width: Kirigami.Units.largeSpacing - parent.spacing }
+
+        Kirigami.SearchField {
+            id: searchField
+            Layout.fillWidth: true
+            Layout.minimumWidth: 200
+            Layout.preferredHeight: headerRow.controlHeight
+            Layout.topMargin: Kirigami.Units.largeSpacing
+            Layout.bottomMargin: Kirigami.Units.smallSpacing
+            Layout.alignment: Qt.AlignVCenter
+            placeholderText: i18n("Search Pacman, AUR, Flatpak...")
+            background: Rectangle {
+                radius: Kirigami.Units.cornerRadius
+                Kirigami.Theme.colorSet: Kirigami.Theme.View
+                color: Kirigami.Theme.backgroundColor
+                border.width: 1
+                border.color: searchField.activeFocus
+                              ? Kirigami.Theme.highlightColor
+                              : Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.28)
             }
-            Controls.Button {
-                text: i18n("Search")
-                icon.name: "system-search"
-                enabled: !appController.busy && searchField.text.trim().length > 0
-                onClicked: appController.searchPackages(searchField.text)
+            onTextChanged: searchDebounce.restart()
+            onAccepted: {
+                searchDebounce.stop()
+                appController.searchPackages(text)
             }
         }
+        Timer {
+            id: searchDebounce
+            interval: 300
+            onTriggered: appController.searchPackages(searchField.text)
+        }
         SourceFilterBar {
-            Layout.leftMargin: Kirigami.Units.largeSpacing
+            id: sourceBar
+            Layout.preferredHeight: headerRow.controlHeight
+            Layout.topMargin: Kirigami.Units.largeSpacing
             Layout.bottomMargin: Kirigami.Units.smallSpacing
+            Layout.alignment: Qt.AlignVCenter
             selectedSource: appController.exploreModel.sourceFilter
             onSelectedSourceChanged: appController.exploreModel.sourceFilter = selectedSource
         }
+
+        Item { width: Kirigami.Units.largeSpacing - parent.spacing }
     }
 
-    ListView {
+    GridView {
         id: listView
         model: appController.exploreModel
-        spacing: Kirigami.Units.smallSpacing
+        readonly property int cols: width >= 800 ? 3 : (width >= 520 ? 2 : 1)
+        leftMargin: Kirigami.Units.largeSpacing
+        rightMargin: Kirigami.Units.largeSpacing
+        topMargin: Kirigami.Units.smallSpacing
+        bottomMargin: Kirigami.Units.largeSpacing
+        cellWidth: Math.floor((width - leftMargin - rightMargin) / cols)
+        cellHeight: 136
         reuseItems: true
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -51,8 +81,8 @@ Kirigami.ScrollablePage {
             width: parent.width - Kirigami.Units.largeSpacing * 4
             visible: listView.count === 0 && !appController.busy
             icon.name: "system-search"
-            text: i18n("Search for packages across all sources")
-            explanation: i18n("Type a package name above and press Enter.")
+            text: i18n("No packages found")
+            explanation: i18n("Try a different search query or source filter.")
         }
 
         Controls.BusyIndicator {
@@ -61,22 +91,32 @@ Kirigami.ScrollablePage {
             visible: running
         }
 
-        delegate: PackageCard {
+        delegate: Item {
+            id: delegateRoot
             required property var model
             required property int index
-            width: listView.width - Kirigami.Units.largeSpacing * 2
-            pkgId: model.pkgId
-            name: model.name
-            version: model.version
-            description: model.installation ? model.repository + " (" + model.installation + ")  " + model.description : model.description
-            source: model.source
-            iconName: model.iconName
-            repository: model.repository
-            sizeFormatted: model.sizeFormatted
-            installed: model.installed
-            onInstallClicked: appController.installPackage(model.pkgId, model.source, model.repository, model.installation)
-            onRemoveClicked: page.removeRequested(model.pkgId, model.source, model.installation)
-            onDetailsRequested: page.detailsRequested(appController.exploreModel.get(index))
+            width: listView.cellWidth
+            height: listView.cellHeight
+
+            PackageCard {
+                id: card
+                anchors {
+                    fill: parent
+                    margins: Kirigami.Units.smallSpacing
+                }
+                pkgId: delegateRoot.model.pkgId
+                name: delegateRoot.model.name
+                version: delegateRoot.model.version
+                description: delegateRoot.model.installation ? delegateRoot.model.repository + " (" + delegateRoot.model.installation + ")  " + delegateRoot.model.description : delegateRoot.model.description
+                source: delegateRoot.model.source
+                iconName: delegateRoot.model.iconName
+                repository: delegateRoot.model.repository
+                sizeFormatted: delegateRoot.model.sizeFormatted
+                installed: delegateRoot.model.installed
+                onInstallClicked: appController.installPackage(delegateRoot.model.pkgId, delegateRoot.model.source, delegateRoot.model.repository, delegateRoot.model.installation)
+                onRemoveClicked: page.removeRequested(delegateRoot.model.pkgId, delegateRoot.model.source, delegateRoot.model.installation)
+                onDetailsRequested: page.detailsRequested(appController.exploreModel.get(delegateRoot.index))
+            }
         }
     }
 }

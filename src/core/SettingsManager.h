@@ -14,6 +14,8 @@ class SettingsManager : public QObject {
     Q_PROPERTY(bool autoCheckUpdates READ autoCheckUpdates WRITE setAutoCheckUpdates NOTIFY settingsChanged)
     Q_PROPERTY(int updateIntervalHours READ updateIntervalHours WRITE setUpdateIntervalHours NOTIFY settingsChanged)
     Q_PROPERTY(bool autoStartInTray READ autoStartInTray WRITE setAutoStartInTray NOTIFY settingsChanged)
+    Q_PROPERTY(QString trayIconStyle READ trayIconStyle WRITE setTrayIconStyle NOTIFY settingsChanged)
+    Q_PROPERTY(QString customTrayIconPath READ customTrayIconPath WRITE setCustomTrayIconPath NOTIFY settingsChanged)
 
 public:
     explicit SettingsManager(QObject *parent = nullptr);
@@ -38,6 +40,12 @@ public:
 
     bool autoStartInTray() const;
     void setAutoStartInTray(bool enabled);
+
+    QString trayIconStyle() const;
+    void setTrayIconStyle(const QString &style);
+
+    QString customTrayIconPath() const;
+    void setCustomTrayIconPath(const QString &path);
 
     QString lastReadNewsLink() const;
     Q_INVOKABLE void markNewsAsRead(const QString &link);

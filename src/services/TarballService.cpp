@@ -6,6 +6,7 @@
 #include <QFileInfo>
 #include <QSaveFile>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QSet>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -96,7 +97,11 @@ bool TarballService::remove(const QString &id) const {
     for (const auto &item : listInstalled()) {
         if (item.id == id) {
             QFile::remove(tarballLauncherPath(id));
-            return QDir(QDir(rootDir()).filePath(id)).removeRecursively();
+            const bool removed = QDir(QDir(rootDir()).filePath(id)).removeRecursively();
+            if (removed && !QStandardPaths::findExecutable(QStringLiteral("kbuildsycoca6")).isEmpty()) {
+                QProcess::startDetached(QStringLiteral("kbuildsycoca6"), {});
+            }
+            return removed;
         }
     }
     return false;
@@ -117,7 +122,7 @@ void TarballService::installTarball(const QString &path, std::function<void(bool
         {QStringLiteral("--no-same-owner"), QStringLiteral("--no-same-permissions"),
          QStringLiteral("-xf"), QFileInfo(path).absoluteFilePath(), QStringLiteral("-C"), files},
         [done](bool ok, int) { if (done) done(ok); },
-        [stage, name]() {
+        [this, stage, name]() {
             QSaveFile manifest(stage->filePath(QStringLiteral("archive-name")));
             const auto bytes = name.toUtf8();
             const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -125,7 +130,31 @@ void TarballService::installTarball(const QString &path, std::function<void(bool
             if (!manifest.open(QIODevice::WriteOnly) || manifest.write(bytes) != bytes.size()
                 || !manifest.commit() || !QDir().rename(stage->path(), dest))
                 return QStringLiteral("Could not commit archive installation.");
+
+            auto normalizeArchiveKey = [](QString base) {
+                static const QRegularExpression extRe(
+                    QStringLiteral("\\.(tar\\.(gz|xz|zst|bz2)|tgz)$"),
+                    QRegularExpression::CaseInsensitiveOption);
+                base.remove(extRe);
+                static const QRegularExpression suffixRe(
+                    QStringLiteral("([_-](x86_64|amd64|aarch64|arm64|linux|v?[0-9]+(\\.[0-9]+)*))+$"),
+                    QRegularExpression::CaseInsensitiveOption);
+                base.remove(suffixRe);
+                return base.toLower();
+            };
+            const QString appKey = normalizeArchiveKey(name);
+            if (!appKey.isEmpty()) {
+                for (const auto &existing : listInstalled()) {
+                    if (existing.id != id && normalizeArchiveKey(existing.name) == appKey) {
+                        remove(existing.id);
+                    }
+                }
+            }
+
             createLauncherForArchive(id, name, dest + QStringLiteral("/files"));
+            if (!QStandardPaths::findExecutable(QStringLiteral("kbuildsycoca6")).isEmpty()) {
+                QProcess::startDetached(QStringLiteral("kbuildsycoca6"), {});
+            }
             return QString();
         });
 }

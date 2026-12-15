@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -131,11 +132,45 @@ bool AppImageService::installAppImage(const QString &path, QString *error) const
     const QString iconPath = extractAppImageIcon(dest, src.completeBaseName());
     const QString desktop = launcher(src.completeBaseName());
     QDir().mkpath(QFileInfo(desktop).absolutePath());
+
+    auto normalizeAppKey = [](QString base) {
+        static const QRegularExpression suffixRe(
+            QStringLiteral("([_-](x86_64|amd64|aarch64|arm64|linux|appimage|v?[0-9]+(\\.[0-9]+)*))+$"),
+            QRegularExpression::CaseInsensitiveOption);
+        base.remove(suffixRe);
+        return base.toLower();
+    };
+    const QString appKey = normalizeAppKey(src.completeBaseName());
+    if (!appKey.isEmpty()) {
+        const QDir appDir(applicationsDir());
+        for (const QFileInfo &existing : appDir.entryInfoList({QStringLiteral("*.AppImage"), QStringLiteral("*.appimage")}, QDir::Files)) {
+            if (existing.fileName() != name && normalizeAppKey(existing.completeBaseName()) == appKey) {
+                QFile::remove(existing.absoluteFilePath());
+                QFile::remove(launcher(existing.completeBaseName()));
+            }
+        }
+        const QDir desktopDir(QStandardPaths::writableLocation(QStandardPaths::ApplicationsLocation));
+        for (const QFileInfo &dEntry : desktopDir.entryInfoList({QStringLiteral("*.desktop")}, QDir::Files)) {
+            if (dEntry.absoluteFilePath() == desktop) continue;
+            QFile f(dEntry.absoluteFilePath());
+            if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+                const QString content = QString::fromUtf8(f.readAll());
+                const bool pointsToAppDir = content.contains(applicationsDir(), Qt::CaseInsensitive);
+                if (pointsToAppDir && normalizeAppKey(dEntry.completeBaseName()).contains(appKey)) {
+                    QFile::remove(dEntry.absoluteFilePath());
+                }
+            }
+        }
+    }
+
     if (!writeDesktopLauncher(desktop, src.completeBaseName(), dest, iconPath))
         return fail(error, QStringLiteral("AppImage installed, but its launcher could not be saved."));
     for (const auto &ext : {QStringLiteral("png"), QStringLiteral("svg")}) {
         const auto cached = iconsDir() + QStringLiteral("/archdeck-appimage-%1.%2").arg(src.completeBaseName(), ext);
         if (cached != iconPath) QFile::remove(cached);
+    }
+    if (!QStandardPaths::findExecutable(QStringLiteral("kbuildsycoca6")).isEmpty()) {
+        QProcess::startDetached(QStringLiteral("kbuildsycoca6"), {});
     }
     return true;
 }
@@ -152,6 +187,9 @@ bool AppImageService::removeAppImage(const QString &name, QString *error) const 
     const QString desktop = launcher(file.completeBaseName());
     if (QFileInfo::exists(desktop) && !QFile::remove(desktop))
         return fail(error, QStringLiteral("AppImage removed, but its launcher could not be removed."));
+    if (!QStandardPaths::findExecutable(QStringLiteral("kbuildsycoca6")).isEmpty()) {
+        QProcess::startDetached(QStringLiteral("kbuildsycoca6"), {});
+    }
     return true;
 }
 }

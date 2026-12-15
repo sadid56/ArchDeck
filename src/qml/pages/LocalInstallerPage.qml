@@ -13,14 +13,17 @@ Kirigami.Page {
         pendingFile = file
         reviewDialog.open()
     }
-    Controls.Dialog {
+    Kirigami.Dialog {
         id: reviewDialog
         modal: true
         title: i18n("Install local file?")
-        standardButtons: Controls.Dialog.Ok | Controls.Dialog.Cancel
-        contentItem: Controls.Label {
-            text: i18n("Install %1? An AppImage with the same filename will be replaced.", page.pendingFile.toString())
-            textFormat: Text.PlainText
+        preferredWidth: 440
+        maximumWidth: 460
+        padding: Kirigami.Units.largeSpacing
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        Controls.Label {
+            readonly property string fileName: page.pendingFile.toString().split("/").pop()
+            text: i18n("Install <b>%1</b>?<br/>An existing AppImage with the same filename will be replaced.", fileName)
             wrapMode: Text.WordWrap
         }
         onAccepted: appController.installLocalFile(page.pendingFile)

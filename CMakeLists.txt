@@ -52,7 +52,18 @@ find_package(KF6 REQUIRED COMPONENTS
 )
 
 qt_add_executable(archdeck src/main.cpp)
-target_compile_definitions(archdeck PRIVATE ARCHDECK_VERSION="${PROJECT_VERSION}")
+qt_add_resources(archdeck "archdeck_icons"
+    PREFIX "/icons"
+    BASE "assets/icon"
+    FILES
+        assets/icon/archdeck_icon.svg
+        assets/icon/archdeck_icon.png
+        assets/icon/archdeck_tray.svg
+)
+target_compile_definitions(archdeck PRIVATE
+    ARCHDECK_VERSION="${PROJECT_VERSION}"
+    ARCHDECK_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+)
 add_library(archdeck-core STATIC
     src/core/PackageItem.h
     src/core/PackageItem.cpp
@@ -64,8 +75,6 @@ add_library(archdeck-core STATIC
     src/core/SettingsManager.cpp
     src/core/ErrorLogModel.h
     src/core/ErrorLogModel.cpp
-    src/core/SystemTools.h
-    src/core/SystemTools.cpp
     src/core/AppController.h
     src/core/AppController.cpp
     src/services/AlpmService.h
@@ -96,8 +105,8 @@ qt_add_qml_module(archdeck
         src/qml/Main.qml
         src/qml/components/PackageCard.qml
         src/qml/components/PackageDetailsDialog.qml
-        src/qml/components/LiveConsoleDrawer.qml
         src/qml/components/RemovalRiskDialog.qml
+        src/qml/components/SettingsSection.qml
         src/qml/components/SourceFilterBar.qml
         src/qml/pages/ExplorePage.qml
         src/qml/pages/InstalledPage.qml
@@ -107,7 +116,6 @@ qt_add_qml_module(archdeck
         src/qml/pages/MaintenancePage.qml
         src/qml/pages/SecurityPage.qml
         src/qml/pages/ErrorLogsPage.qml
-        src/qml/pages/SystemPage.qml
         src/qml/pages/SettingsPage.qml
 )
 

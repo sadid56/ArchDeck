@@ -15,6 +15,7 @@ public:
     explicit AlpmService(ShellRunner *runner, QObject *parent = nullptr);
 
     QVector<PackageItem> listInstalled() const;
+    QVector<PackageItem> listSync() const;
     QVector<PackageItem> searchSync(const QString &query) const;
     QVector<PackageItem> checkUpdates(QString &status) const;
     QStringList requiredBy(const QString &pkgName) const;

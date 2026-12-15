@@ -37,7 +37,7 @@ int main(int argc, char **argv) {
     QTimer navigate;
     navigate.setInterval(150);
     QObject::connect(&navigate, &QTimer::timeout, &app, [&]() {
-        if (page == 10) { app.exit(failed ? 1 : 0); return; }
+        if (page == 9) { app.exit(failed ? 1 : 0); return; }
         if (!QMetaObject::invokeMethod(window, "switchPage", Q_ARG(QVariant, QVariant(page++)))) app.exit(1);
     });
     navigate.start();

@@ -16,6 +16,7 @@ public:
 
     bool isAvailable() const;
     QVector<PackageItem> listInstalled() const;
+    QVector<PackageItem> listAvailable() const;
     QVector<PackageItem> search(const QString &query) const;
     QVector<PackageItem> checkUpdates(QString &status) const;
 

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Monochrome White ArchDeck Symbolic Tray Icon -->
+  <path d="M 256 80 L 106 364 L 176 364 L 256 210 Z" fill="#FFFFFF"/>
+  <path d="M 256 80 L 406 364 L 336 364 L 256 210 Z" fill="#FFFFFF" opacity="0.82"/>
+  <rect x="106" y="396" width="300" height="34" rx="17" fill="#FFFFFF"/>
+</svg>

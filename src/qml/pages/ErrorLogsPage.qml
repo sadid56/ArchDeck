@@ -19,35 +19,67 @@ Kirigami.ScrollablePage {
     ListView {
         id: listView
         model: appController.errorLogModel
-        spacing: Kirigami.Units.smallSpacing
+        spacing: Kirigami.Units.mediumSpacing
+        topMargin: Kirigami.Units.largeSpacing
+        bottomMargin: Kirigami.Units.largeSpacing * 2
+        clip: true
 
         Kirigami.PlaceholderMessage {
             anchors.centerIn: parent
+            width: parent.width - Kirigami.Units.largeSpacing * 4
             visible: listView.count === 0
-            icon.name: "checkmark"
+            icon.name: "view-history"
             text: i18n("No transactions recorded")
+            explanation: i18n("Package installs, removals, updates, and maintenance errors will appear here.")
         }
 
-        delegate: Kirigami.AbstractCard {
-            width: listView.width - Kirigami.Units.largeSpacing * 2
-            contentItem: ColumnLayout {
-                spacing: 4
-                RowLayout {
-                    Controls.Label {
-                        text: model.source
-                        font.bold: true
-                    }
-                    Item { Layout.fillWidth: true }
-                    Controls.Label {
-                        text: model.timestamp
-                        opacity: 0.65
-                        font.pointSize: Kirigami.Theme.smallFont.pointSize
-                    }
+        delegate: Item {
+            id: delegateRoot
+            required property var model
+            width: listView.width
+            height: logCard.implicitHeight
+
+            Kirigami.AbstractCard {
+                id: logCard
+                anchors {
+                    left: parent.left
+                    right: parent.right
+                    leftMargin: Kirigami.Units.largeSpacing * 1.5
+                    rightMargin: Kirigami.Units.largeSpacing * 1.5
                 }
-                Controls.Label {
-                    text: model.message
-                    wrapMode: Text.WordWrap
-                    Layout.fillWidth: true
+                padding: Kirigami.Units.largeSpacing
+                contentItem: RowLayout {
+                    spacing: Kirigami.Units.largeSpacing
+
+                    Kirigami.Icon {
+                        source: "dialog-information"
+                        Layout.preferredWidth: Kirigami.Units.iconSizes.medium
+                        Layout.preferredHeight: Kirigami.Units.iconSizes.medium
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 4
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Controls.Label {
+                                text: delegateRoot.model.source
+                                font.bold: true
+                            }
+                            Item { Layout.fillWidth: true }
+                            Controls.Label {
+                                text: delegateRoot.model.timestamp
+                                opacity: 0.6
+                                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                            }
+                        }
+                        Controls.Label {
+                            text: delegateRoot.model.message
+                            opacity: 0.85
+                            wrapMode: Text.WordWrap
+                            Layout.fillWidth: true
+                        }
+                    }
                 }
             }
         }
