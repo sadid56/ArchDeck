@@ -58,7 +58,7 @@ void SystemTools::inspect(const QString &topic, const QString &unit, bool user) 
         const auto result = watcher->result();
         watcher->deleteLater();
         if (generation != m_generation) return;
-        m_report = (result.stdOut + result.stdErr).trimmed();
+        m_report = QString(result.stdOut + result.stdErr).trimmed();
         if (!result.success()) m_report += QStringLiteral("\nCommand exited with status %1.").arg(result.exitCode);
         if (m_report.isEmpty()) m_report = QStringLiteral("No entries.");
         emit reportChanged();

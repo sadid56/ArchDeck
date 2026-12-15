@@ -29,7 +29,8 @@ AppController::AppController(QObject *parent)
 
     connect(&m_shellRunner, &ShellRunner::taskStarted, this, [this]() { m_taskOutput.clear(); });
     connect(&m_shellRunner, &ShellRunner::outputLine, this, [this](const QString &line, bool) {
-        m_taskOutput = (m_taskOutput + line + QLatin1Char('\n')).right(4096);
+        m_taskOutput += line + QLatin1Char('\n');
+        if (m_taskOutput.size() > 4096) m_taskOutput = m_taskOutput.right(4096);
     });
     connect(&m_shellRunner, &ShellRunner::taskFinished, this, [this](const QString &label, bool ok, const QString &msg) {
         m_errorLogModel.addLog(label, msg + QLatin1Char('\n') + m_taskOutput.trimmed());
