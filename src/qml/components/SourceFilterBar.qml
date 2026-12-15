@@ -13,7 +13,6 @@ RowLayout {
         { id: "tarball", label: i18n("Tarball") },
         { id: "aur", label: i18n("AUR") },
         { id: "flatpak", label: i18n("Flatpak") },
-        { id: "snap", label: i18n("Snap") },
         { id: "appimage", label: i18n("AppImage") }
     ]
 

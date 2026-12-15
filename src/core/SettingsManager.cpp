@@ -33,16 +33,6 @@ void SettingsManager::setIdentifyAur(bool enabled) {
     emit settingsChanged();
 }
 
-bool SettingsManager::enableSnap() const {
-    return QSettings(QStringLiteral("ArchDeck"), QStringLiteral("ArchDeck")).value(QStringLiteral("enableSnap"), true).toBool();
-}
-
-void SettingsManager::setEnableSnap(bool enabled) {
-    if (enableSnap() == enabled) return;
-    QSettings(QStringLiteral("ArchDeck"), QStringLiteral("ArchDeck")).setValue(QStringLiteral("enableSnap"), enabled);
-    emit settingsChanged();
-}
-
 bool SettingsManager::enableFlatpak() const {
     return QSettings(QStringLiteral("ArchDeck"), QStringLiteral("ArchDeck")).value(QStringLiteral("enableFlatpak"), true).toBool();
 }

@@ -13,7 +13,6 @@
 #include "services/KdeWidgetsService.h"
 #include "services/MaintenanceService.h"
 #include "services/SecurityService.h"
-#include "services/SnapService.h"
 #include "services/TarballService.h"
 #include <QObject>
 #include <QThreadPool>
@@ -107,7 +106,6 @@ private:
     AlpmService m_alpm;
     AurService m_aur;
     FlatpakService m_flatpak;
-    SnapService m_snap;
     AppImageService m_appImage;
     TarballService m_tarball;
     FirmwareService m_firmware;

@@ -97,4 +97,16 @@ void FlatpakService::transaction(const QString &verb, const QString &ref, const 
     args.append(ref);
     m_runner->runInteractive(QStringLiteral("Flatpak %1 %2 (%3)").arg(verb, ref, scope), QStringLiteral("flatpak"), args, done);
 }
+
+void FlatpakService::uninstallUnused(std::function<void(bool)> done) {
+    if (!isAvailable()) {
+        if (done) done(false);
+        return;
+    }
+    m_runner->runStreaming(
+        QStringLiteral("Clean Unused Flatpak Runtimes"),
+        QStringLiteral("flatpak"),
+        {QStringLiteral("uninstall"), QStringLiteral("--unused"), QStringLiteral("-y")},
+        [done](bool ok, int) { if (done) done(ok); });
+}
 }

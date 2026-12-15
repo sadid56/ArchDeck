@@ -19,7 +19,6 @@ AppController::AppController(QObject *parent)
     , m_alpm(&m_shellRunner, this)
     , m_aur(&m_shellRunner, &m_settings, this)
     , m_flatpak(&m_shellRunner, this)
-    , m_snap(&m_shellRunner, this)
     , m_appImage(this)
     , m_tarball(&m_shellRunner, this)
     , m_firmware(&m_shellRunner, this)
@@ -62,9 +61,6 @@ void AppController::refreshInstalled() {
         if (m_settings.enableFlatpak()) {
             all.append(m_flatpak.listInstalled());
         }
-        if (m_settings.enableSnap()) {
-            all.append(m_snap.listInstalled());
-        }
         all.append(m_appImage.listInstalled());
         all.append(m_tarball.listInstalled());
         return all;
@@ -89,9 +85,6 @@ void AppController::searchPackages(const QString &query) {
         results.append(m_aur.searchAur(query));
         if (m_settings.enableFlatpak()) {
             results.append(m_flatpak.search(query));
-        }
-        if (m_settings.enableSnap()) {
-            results.append(m_snap.search(query));
         }
         return results;
     }));
@@ -166,8 +159,6 @@ void AppController::installPackage(const QString &id, const QString &source, con
         m_aur.installPackage(id, onDone);
     } else if (source == QStringLiteral("flatpak")) {
         m_flatpak.transaction(QStringLiteral("install"), id, scope, repository, onDone);
-    } else if (source == QStringLiteral("snap")) {
-        m_snap.install(id, onDone);
     }
 }
 
@@ -181,8 +172,6 @@ void AppController::removePackage(const QString &id, const QString &source, cons
         m_aur.removePackage(id, onDone);
     } else if (source == QStringLiteral("flatpak")) {
         m_flatpak.transaction(QStringLiteral("uninstall"), id, scope, {}, onDone);
-    } else if (source == QStringLiteral("snap")) {
-        m_snap.remove(id, onDone);
     } else if (source == QStringLiteral("tarball")) {
         const bool ok = m_tarball.remove(id);
         emit m_shellRunner.taskFinished(QStringLiteral("Remove managed archive"), ok, ok ? QStringLiteral("Completed") : QStringLiteral("Removal failed"));
@@ -260,6 +249,10 @@ void AppController::removeWidget(const QString &pluginId) {
 }
 
 void AppController::runMaintenanceTask(const QString &taskId) {
+    if (taskId == QStringLiteral("clean_flatpak_unused")) {
+        m_flatpak.uninstallUnused([this](bool) { refreshHealth(); });
+        return;
+    }
     m_maintenance.runTask(taskId, [this](bool) {
         refreshHealth();
     });

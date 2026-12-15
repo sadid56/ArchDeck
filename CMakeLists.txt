@@ -72,8 +72,6 @@ add_library(archdeck-core STATIC
     src/services/AurService.cpp
     src/services/FlatpakService.h
     src/services/FlatpakService.cpp
-    src/services/SnapService.h
-    src/services/SnapService.cpp
     src/services/AppImageService.h
     src/services/AppImageService.cpp
     src/services/TarballService.h

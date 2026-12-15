@@ -115,6 +115,38 @@ Kirigami.ScrollablePage {
                     }
                 ]
             }
+
+            Kirigami.Card {
+                banner.title: i18n("Clean Systemd Journal")
+                contentItem: Controls.Label {
+                    text: i18n("Vacuum systemd journal logs older than 2 weeks to free disk space.")
+                    wrapMode: Text.WordWrap
+                }
+                actions: [
+                    Kirigami.Action {
+                        text: i18n("Vacuum Logs")
+                        icon.name: "edit-clear-history"
+                        enabled: !appController.shellRunner.running
+                        onTriggered: appController.runMaintenanceTask("clean_journal")
+                    }
+                ]
+            }
+
+            Kirigami.Card {
+                banner.title: i18n("Clean Unused Flatpak Runtimes")
+                contentItem: Controls.Label {
+                    text: i18n("Remove orphaned Flatpak runtimes and extensions no longer needed by any app.")
+                    wrapMode: Text.WordWrap
+                }
+                actions: [
+                    Kirigami.Action {
+                        text: i18n("Clean Runtimes")
+                        icon.name: "edit-clear"
+                        enabled: !appController.shellRunner.running
+                        onTriggered: appController.runMaintenanceTask("clean_flatpak_unused")
+                    }
+                ]
+            }
         }
 
         Kirigami.Heading {

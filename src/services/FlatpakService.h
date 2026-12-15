@@ -21,6 +21,7 @@ public:
 
     void transaction(const QString &verb, const QString &ref, const QString &scope, const QString &origin,
                      std::function<void(bool)> done);
+    void uninstallUnused(std::function<void(bool)> done = nullptr);
 
 private:
     ShellRunner *m_runner;

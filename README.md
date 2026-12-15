@@ -9,8 +9,8 @@
 ## Features
 
 ### Unified Package Management
-- **Explore & Search:** Search across **Pacman** (direct `libalpm` sync DB), **AUR** (`yay` / `paru`), **Flatpak**, and **Snap** from one place with source filters.
-- **Installed Manager:** View and filter installed Pacman, Flatpak, Snap, and AppImage packages with version and size details.
+- **Explore & Search:** Search across **Pacman** (direct `libalpm` sync DB), **AUR** (`yay` / `paru`), and **Flatpak** from one place with source filters.
+- **Installed Manager:** View and filter installed Pacman, Flatpak, and AppImage packages with version and size details.
 - **Dependency-Aware Removal:** Automatically checks `libalpm` reverse dependencies (`requiredBy`) before removing a Pacman/AUR package and warns if other packages depend on it.
 - **Package Details Sheet:** Click any package card to inspect **Dependencies**, **Required By**, **Installed Files**, upstream URL, and **AUR `PKGBUILD`** preview.
 
@@ -72,7 +72,6 @@ sudo pacman -S --needed \
 
 - `yay` or `paru` — AUR search, install, update, and `PKGBUILD` preview
 - `flatpak` — Flatpak app support
-- `snapd` — Snap package support
 - `fwupd` — LVFS firmware updates
 - `pacman-contrib` — `paccache` cache cleanup
 - `reflector` — Fastest mirrorlist ranking

@@ -34,7 +34,6 @@ optdepends=(
   'yay: AUR package management'
   'paru: AUR package management'
   'flatpak: Flatpak application support'
-  'snapd: Snap package support'
   'fwupd: Firmware update management'
   'reflector: Fastest mirrorlist ranking'
 )

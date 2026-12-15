@@ -66,7 +66,7 @@ Kirigami.ScrollablePage {
                 id: topic
                 model: ["Failed units", "Services", "Unit status", "Journal", "Disks and mounts", "Kernel", "Drivers",
                         "Firmware devices", "Network", "Bluetooth", "Pacman configuration", "Cached packages", "Snapshots", "Flatpak remotes",
-                        "Flatpak permissions", "Snap refreshes", "Package history"]
+                        "Flatpak permissions", "Package history"]
                 onActivated: page.inspect()
             }
             Controls.CheckBox { id: scope; text: i18n("User scope"); onToggled: page.inspect() }

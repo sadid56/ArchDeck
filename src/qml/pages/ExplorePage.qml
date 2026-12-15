@@ -20,7 +20,7 @@ Kirigami.ScrollablePage {
             Kirigami.SearchField {
                 id: searchField
                 Layout.fillWidth: true
-                placeholderText: i18n("Search Pacman, AUR, Flatpak, Snap...")
+                placeholderText: i18n("Search Pacman, AUR, Flatpak...")
                 onAccepted: appController.searchPackages(text)
             }
             Controls.Button {

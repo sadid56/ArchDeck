@@ -37,12 +37,6 @@ Kirigami.ScrollablePage {
         }
 
         Controls.CheckBox {
-            text: i18n("Enable Snap integration")
-            checked: appController.settings.enableSnap
-            onToggled: appController.settings.enableSnap = checked
-        }
-
-        Controls.CheckBox {
             Kirigami.FormData.label: i18n("Updates:")
             text: i18n("Automatically check for updates on launch")
             checked: appController.settings.autoCheckUpdates

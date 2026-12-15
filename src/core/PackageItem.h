@@ -10,7 +10,6 @@ enum class PackageSource {
     Pacman,
     Aur,
     Flatpak,
-    Snap,
     AppImage,
     Tarball,
     Firmware,
@@ -41,7 +40,7 @@ public:
     QString version;
     QString newVersion;
     QString description;
-    QString source; // "pacman", "aur", "flatpak", "snap", "appimage", "tarball", "firmware", "kde_widget"
+    QString source; // "pacman", "aur", "flatpak", "appimage", "tarball", "firmware", "kde_widget"
     QString iconName = QStringLiteral("package-x-generic");
     QString repository;
     QString installation;

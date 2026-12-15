@@ -33,7 +33,6 @@ void SystemTools::inspect(const QString &topic, const QString &unit, bool user) 
         {"Snapshots", {"snapper", "list"}},
         {"Flatpak remotes", {"flatpak", "remotes", "--show-details"}},
         {"Flatpak permissions", {"flatpak", "permission-list"}},
-        {"Snap refreshes", {"snap", "refresh", "--list"}},
         {"Package history", {"tail", "-n", "200", "/var/log/pacman.log"}}
     };
     ++m_generation;
@@ -125,7 +124,6 @@ void SystemTools::manage(const QString &action, const QString &target) {
         {"Review config merges", {"pacdiff", "--sudo"}},
         {"Open recovery manager", {"timeshift-gtk"}},
         {"Create snapshot", {"sudo", "/usr/bin/snapper", "create", "--description", "ArchDeck manual snapshot"}},
-        {"Refresh snaps", {"snap", "refresh"}},
         {"View snapshot changes", {"snapper", "status"}},
         {"Open partition manager", {"partitionmanager"}},
         {"Manage Flatpak permissions", {"kcmshell6", "kcm_flatpak"}},

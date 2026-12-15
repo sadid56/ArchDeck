@@ -88,6 +88,9 @@ KAuth::ActionReply AuthHelper::maintenance(const QVariantMap &args) {
             || replacement.write(content) != content.size() || !replacement.commit()) return error;
         return KAuth::ActionReply::SuccessReply();
     }
+    if (task == QStringLiteral("clean_journal")) {
+        return runStreamingCommand(QStringLiteral("/usr/bin/journalctl"), {QStringLiteral("--vacuum-time=2weeks")});
+    }
 
     auto reply = KAuth::ActionReply::HelperErrorReply();
     reply.setErrorDescription(QStringLiteral("Unknown maintenance task"));
