@@ -1,6 +1,9 @@
 #include "KdeWidgetsService.h"
 #include <KPackage/PackageLoader>
 #include <KPluginMetaData>
+#include <QStandardPaths>
+#include <QFileInfo>
+#include <QDir>
 
 namespace ArchDeck {
 
@@ -19,7 +22,10 @@ QVector<PackageItem> KdeWidgetsService::listInstalledWidgets() const {
         item.description = meta.description();
         item.iconName = meta.iconName().isEmpty() ? QStringLiteral("plasma") : meta.iconName();
         item.source = QStringLiteral("kde_widget");
-        item.repository = QStringLiteral("Plasma/Applet");
+        const auto userRoot = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+            + QStringLiteral("/plasma/plasmoids/");
+        item.repository = QFileInfo(meta.fileName()).absoluteFilePath().startsWith(userRoot)
+            ? QStringLiteral("User widget") : QStringLiteral("System widget");
         item.installed = true;
         items.append(std::move(item));
     }

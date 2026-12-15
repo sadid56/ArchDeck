@@ -38,6 +38,7 @@ signals:
     void countChanged();
 
 private:
+    void save() const;
     QVector<ErrorLogEntry> m_entries;
 };
 

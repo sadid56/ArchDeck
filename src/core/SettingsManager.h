@@ -9,6 +9,7 @@ class SettingsManager : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString aurHelper READ aurHelper WRITE setAurHelper NOTIFY settingsChanged)
     Q_PROPERTY(bool minimizeToTray READ minimizeToTray WRITE setMinimizeToTray NOTIFY settingsChanged)
+    Q_PROPERTY(bool identifyAur READ identifyAur WRITE setIdentifyAur NOTIFY settingsChanged)
     Q_PROPERTY(bool enableSnap READ enableSnap WRITE setEnableSnap NOTIFY settingsChanged)
     Q_PROPERTY(bool enableFlatpak READ enableFlatpak WRITE setEnableFlatpak NOTIFY settingsChanged)
     Q_PROPERTY(bool autoCheckUpdates READ autoCheckUpdates WRITE setAutoCheckUpdates NOTIFY settingsChanged)
@@ -22,6 +23,9 @@ public:
     bool minimizeToTray() const;
     void setMinimizeToTray(bool enabled);
 
+    bool identifyAur() const;
+    void setIdentifyAur(bool enabled);
+
     bool enableSnap() const;
     void setEnableSnap(bool enabled);
 
@@ -34,8 +38,6 @@ public:
 signals:
     void settingsChanged();
 
-private:
-    QSettings m_settings;
 };
 
 } // namespace ArchDeck

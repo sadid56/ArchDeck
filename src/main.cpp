@@ -17,7 +17,7 @@
 
 int main(int argc, char *argv[]) {
     QApplication app(argc, argv);
-    app.setQuitOnLastWindowClosed(false);
+    
 
     KLocalizedString::setApplicationDomain("archdeck");
     KAboutData aboutData(
@@ -36,6 +36,11 @@ int main(int argc, char *argv[]) {
     }
 
     ArchDeck::AppController controller;
+
+    auto updateExitBehavior = [&]() { app.setQuitOnLastWindowClosed(!controller.settings()->minimizeToTray() && !controller.shellRunner()->isRunning()); };
+    updateExitBehavior();
+    QObject::connect(controller.settings(), &ArchDeck::SettingsManager::settingsChanged, &app, updateExitBehavior);
+    QObject::connect(controller.shellRunner(), &ArchDeck::ShellRunner::runningChanged, &app, updateExitBehavior);
 
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextObject(new KLocalizedContext(&engine));
@@ -89,6 +94,9 @@ int main(int argc, char *argv[]) {
         controller.checkUpdates();
     });
     QObject::connect(quitAction, &QAction::triggered, &app, &QApplication::quit);
+    QObject::connect(controller.shellRunner(), &ArchDeck::ShellRunner::runningChanged, quitAction, [quitAction, &controller]() {
+        quitAction->setEnabled(!controller.shellRunner()->isRunning());
+    });
     tray->setContextMenu(trayMenu);
 
     QObject::connect(tray, &KStatusNotifierItem::activateRequested, mainWindow, [toggleWindow](bool, const QPoint &) {

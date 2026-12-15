@@ -1,9 +1,14 @@
 #include "AppController.h"
+#include <QCoreApplication>
+#include <QFileInfo>
 #include <QFutureWatcher>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QProcess>
 #include <QUrl>
+#include <QVersionNumber>
 #include <QXmlStreamReader>
 #include <QtConcurrent/QtConcurrentRun>
 
@@ -22,10 +27,12 @@ AppController::AppController(QObject *parent)
     , m_maintenance(&m_shellRunner, this)
     , m_security(this) {
 
+    connect(&m_shellRunner, &ShellRunner::taskStarted, this, [this]() { m_taskOutput.clear(); });
+    connect(&m_shellRunner, &ShellRunner::outputLine, this, [this](const QString &line, bool) {
+        m_taskOutput = (m_taskOutput + line + QLatin1Char('\n')).right(4096);
+    });
     connect(&m_shellRunner, &ShellRunner::taskFinished, this, [this](const QString &label, bool ok, const QString &msg) {
-        if (!ok) {
-            m_errorLogModel.addLog(label, msg);
-        }
+        m_errorLogModel.addLog(label, msg + QLatin1Char('\n') + m_taskOutput.trimmed());
         emit toastRequested(ok ? QStringLiteral("%1 completed").arg(label) : QStringLiteral("%1 failed: %2").arg(label, msg), !ok);
     });
 }
@@ -43,13 +50,14 @@ void AppController::setBusy(bool busy) {
 void AppController::refreshInstalled() {
     setBusy(true);
     auto *watcher = new QFutureWatcher<QVector<PackageItem>>(this);
-    connect(watcher, &QFutureWatcher<QVector<PackageItem>>::finished, this, [this, watcher]() {
-        m_installedModel.setPackages(watcher->result());
+    connect(watcher, &QFutureWatcher<QVector<PackageItem>>::finished, this, [this, watcher, generation=++m_installedGeneration]() {
+        if (generation == m_installedGeneration) m_installedModel.setPackages(watcher->result());
         watcher->deleteLater();
         setBusy(false);
     });
     watcher->setFuture(QtConcurrent::run(&m_pool, [this]() {
         QVector<PackageItem> all = m_alpm.listInstalled();
+        if (m_settings.identifyAur()) m_aur.identifyForeignPackages(all);
         if (m_settings.enableFlatpak()) {
             all.append(m_flatpak.listInstalled());
         }
@@ -63,14 +71,15 @@ void AppController::refreshInstalled() {
 }
 
 void AppController::searchPackages(const QString &query) {
+    const auto generation = ++m_searchGeneration;
     if (query.trimmed().isEmpty()) {
         m_exploreModel.clear();
         return;
     }
     setBusy(true);
     auto *watcher = new QFutureWatcher<QVector<PackageItem>>(this);
-    connect(watcher, &QFutureWatcher<QVector<PackageItem>>::finished, this, [this, watcher]() {
-        m_exploreModel.setPackages(watcher->result());
+    connect(watcher, &QFutureWatcher<QVector<PackageItem>>::finished, this, [this, watcher, generation]() {
+        if (generation == m_searchGeneration) m_exploreModel.setPackages(watcher->result());
         watcher->deleteLater();
         setBusy(false);
     });
@@ -146,7 +155,7 @@ void AppController::refreshSecurity() {
     }));
 }
 
-void AppController::installPackage(const QString &id, const QString &source, const QString &repository) {
+void AppController::installPackage(const QString &id, const QString &source, const QString &repository, const QString &scope) {
     auto onDone = [this](bool ok) {
         if (ok) refreshInstalled();
     };
@@ -155,13 +164,13 @@ void AppController::installPackage(const QString &id, const QString &source, con
     } else if (source == QStringLiteral("aur")) {
         m_aur.installPackage(id, onDone);
     } else if (source == QStringLiteral("flatpak")) {
-        m_flatpak.install(id, onDone);
+        m_flatpak.transaction(QStringLiteral("install"), id, scope, repository, onDone);
     } else if (source == QStringLiteral("snap")) {
         m_snap.install(id, onDone);
     }
 }
 
-void AppController::removePackage(const QString &id, const QString &source) {
+void AppController::removePackage(const QString &id, const QString &source, const QString &scope) {
     auto onDone = [this](bool ok) {
         if (ok) refreshInstalled();
     };
@@ -170,7 +179,7 @@ void AppController::removePackage(const QString &id, const QString &source) {
     } else if (source == QStringLiteral("aur")) {
         m_aur.removePackage(id, onDone);
     } else if (source == QStringLiteral("flatpak")) {
-        m_flatpak.remove(id, onDone);
+        m_flatpak.transaction(QStringLiteral("uninstall"), id, scope, {}, onDone);
     } else if (source == QStringLiteral("snap")) {
         m_snap.remove(id, onDone);
     } else if (source == QStringLiteral("tarball")) {
@@ -193,21 +202,28 @@ QStringList AppController::getRequiredBy(const QString &pkgName, const QString &
     return {};
 }
 
-void AppController::updateSource(const QString &source, const QString &target) {
+void AppController::updateSource(const QString &source, const QString &target, const QString &scope) {
     auto done = [this](bool) { checkUpdates(); refreshInstalled(); };
     if (source == QStringLiteral("pacman")) m_alpm.upgradeSystem(done);
     else if (source == QStringLiteral("aur")) m_aur.upgradeAll(done);
     else if (source == QStringLiteral("flatpak")) {
-        m_shellRunner.runInteractive(QStringLiteral("Review Flatpak update"), QStringLiteral("flatpak"),
-            {QStringLiteral("update"), target}, done);
+        m_flatpak.transaction(QStringLiteral("update"), target, scope, {}, done);
     } else if (source == QStringLiteral("firmware") && !target.isEmpty() && !target.startsWith(QLatin1Char('-'))) {
         m_firmware.updateFirmware(target, done);
     }
 }
 
 void AppController::installLocalFile(const QString &fileUrlOrPath) {
+    if (m_shellRunner.isRunning()) {
+        emit toastRequested(QStringLiteral("Wait for the current transaction to finish."), true);
+        return;
+    }
     const QUrl url(fileUrlOrPath);
     const QString localPath = url.isLocalFile() ? url.toLocalFile() : fileUrlOrPath;
+    if ((!url.scheme().isEmpty() && !url.isLocalFile()) || !QFileInfo(localPath).isFile()) {
+        emit toastRequested(QStringLiteral("Choose an existing local file."), true);
+        return;
+    }
     const QString lower = localPath.toLower();
 
     if (lower.endsWith(QStringLiteral(".pkg.tar.zst")) ||
@@ -319,6 +335,50 @@ void AppController::openPacnewDiff(const QString &pacnewPath) {
     } else {
         emit toastRequested(QStringLiteral("Install kdiff3, meld, or kate to merge %1").arg(pacnewPath), true);
     }
+}
+
+void AppController::checkSelfUpdate() {
+    QNetworkRequest req(QUrl(QStringLiteral("https://api.github.com/repos/sadid56/ArchDeck/releases/latest")));
+    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("ArchDeck/2.0"));
+    req.setRawHeader("Accept", "application/vnd.github+json");
+    QNetworkReply *reply = m_network.get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            emit toastRequested(QStringLiteral("Update check failed: %1").arg(reply->errorString()), true);
+            return;
+        }
+        const auto obj = QJsonDocument::fromJson(reply->readAll()).object();
+        QString tag = obj.value(QStringLiteral("tag_name")).toString().trimmed();
+        const QString releaseUrl = obj.value(QStringLiteral("html_url")).toString();
+        const QString cleanLatest = tag.startsWith(QLatin1Char('v')) ? tag.mid(1) : tag;
+        const QVersionNumber latestVer = QVersionNumber::fromString(cleanLatest);
+        const QVersionNumber currentVer = QVersionNumber::fromString(QCoreApplication::applicationVersion());
+        const bool available = !latestVer.isNull() && (latestVer > currentVer);
+
+        m_selfUpdateInfo = {
+            {QStringLiteral("checked"), true},
+            {QStringLiteral("available"), available},
+            {QStringLiteral("currentVersion"), QCoreApplication::applicationVersion()},
+            {QStringLiteral("latestVersion"), cleanLatest.isEmpty() ? tag : cleanLatest},
+            {QStringLiteral("releaseUrl"), releaseUrl},
+            {QStringLiteral("aurHelperAvailable"), !m_aur.activeHelper().isEmpty()}
+        };
+        emit selfUpdateInfoChanged();
+        if (available) {
+            emit toastRequested(QStringLiteral("ArchDeck v%1 is available!").arg(cleanLatest), false);
+        }
+    });
+}
+
+void AppController::updateArchDeckViaAur() {
+    if (m_aur.activeHelper().isEmpty()) {
+        emit toastRequested(QStringLiteral("No AUR helper (yay/paru) found."), true);
+        return;
+    }
+    const auto res = ShellRunner::runSync(QStringLiteral("pacman"), {QStringLiteral("-Qq"), QStringLiteral("archdeck-git")});
+    const QString pkgName = res.success() ? QStringLiteral("archdeck-git") : QStringLiteral("archdeck");
+    m_aur.installPackage(pkgName);
 }
 
 } // namespace ArchDeck

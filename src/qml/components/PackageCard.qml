@@ -16,6 +16,7 @@ Kirigami.AbstractCard {
     property string repository: ""
     property string sizeFormatted: "—"
     property bool installed: false
+    property bool actionAvailable: true
     property string actionText: ""
     property bool hasUpdate: false
 
@@ -120,7 +121,7 @@ Kirigami.AbstractCard {
             text: card.actionText || (card.hasUpdate ? i18n("Update") : (card.installed ? i18n("Remove") : i18n("Install")))
             icon.name: card.hasUpdate ? "system-software-update" : (card.installed ? "edit-delete" : "download")
             highlighted: !card.installed || card.hasUpdate
-            enabled: !appController.shellRunner.running
+            enabled: card.actionAvailable && !appController.shellRunner.running
             onClicked: {
                 if (card.installed && !card.hasUpdate) {
                     card.removeClicked()

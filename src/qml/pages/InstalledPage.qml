@@ -7,7 +7,7 @@ import "../components"
 Kirigami.ScrollablePage {
     id: page
     title: i18n("Installed (%1)", appController.installedModel.count)
-    signal removeRequested(string pkgId, string source)
+    signal removeRequested(string pkgId, string source, string scope)
     signal detailsRequested(var pkg)
 
     Component.onCompleted: appController.refreshInstalled()
@@ -66,13 +66,13 @@ Kirigami.ScrollablePage {
             pkgId: model.pkgId
             name: model.name
             version: model.version
-            description: model.description
+            description: model.installation ? model.repository + " (" + model.installation + ")  " + model.description : model.description
             source: model.source
             iconName: model.iconName
             repository: model.repository
             sizeFormatted: model.sizeFormatted
             installed: true
-            onRemoveClicked: page.removeRequested(model.pkgId, model.source)
+            onRemoveClicked: page.removeRequested(model.pkgId, model.source, model.installation)
             onDetailsRequested: page.detailsRequested(appController.installedModel.get(index))
         }
     }

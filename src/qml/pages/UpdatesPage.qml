@@ -11,6 +11,7 @@ Kirigami.ScrollablePage {
     Component.onCompleted: {
         appController.checkUpdates()
         appController.fetchArchNews()
+        appController.checkSelfUpdate()
     }
 
     header: Kirigami.InlineMessage {
@@ -38,7 +39,7 @@ Kirigami.ScrollablePage {
             text: i18n("Review Arch system upgrade")
             icon.name: "system-software-update"
             enabled: !appController.shellRunner.running
-            onTriggered: appController.updateSource("pacman", "")
+            onTriggered: appController.updateSource("pacman", "", "")
         }
     ]
 
@@ -75,14 +76,14 @@ Kirigami.ScrollablePage {
             name: model.name
             version: model.version
             newVersion: model.newVersion
-            description: model.description
+            description: model.installation ? model.repository + " (" + model.installation + ")  " + model.description : model.description
             source: model.source
             iconName: model.iconName
             repository: model.repository
             installed: true
             hasUpdate: true
             actionText: source === "pacman" ? i18n("Review Arch upgrade") : source === "aur" ? i18n("Review AUR upgrades") : i18n("Review update")
-            onInstallClicked: appController.updateSource(source, pkgId)
+            onInstallClicked: appController.updateSource(source, pkgId, model.installation)
         }
     }
 }

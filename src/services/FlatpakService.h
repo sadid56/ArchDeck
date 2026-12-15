@@ -19,9 +19,8 @@ public:
     QVector<PackageItem> search(const QString &query) const;
     QVector<PackageItem> checkUpdates(QString &status) const;
 
-    void install(const QString &appId, std::function<void(bool)> done = nullptr);
-    void remove(const QString &appId, std::function<void(bool)> done = nullptr);
-    void updateAll(std::function<void(bool)> done = nullptr);
+    void transaction(const QString &verb, const QString &ref, const QString &scope, const QString &origin,
+                     std::function<void(bool)> done);
 
 private:
     ShellRunner *m_runner;

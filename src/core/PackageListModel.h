@@ -22,6 +22,7 @@ public:
         SourceRole,
         IconNameRole,
         RepositoryRole,
+        InstallationRole,
         UrlRole,
         SizeFormattedRole,
         InstalledRole,

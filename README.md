@@ -51,10 +51,7 @@
 ### Required Dependencies
 
 ```bash
-sudo pacman -S --needed \
-  base-devel cmake extra-cmake-modules pkgconf \
-  qt6-base qt6-declarative qt6-svg \
-  kirigami kcoreaddons ki18n kpackage kauth kstatusnotifieritem kwindowsystem qqc2-desktop-style \ polkit-kde-agent
+sudo pacman -S --needed base-devel cmake extra-cmake-modules pkgconf qt6-base qt6-declarative qt6-svg kirigami kcoreaddons ki18n kpackage kauth kstatusnotifieritem kwindowsystem qqc2-desktop-style  polkit-kde-agent
 ```
 
 ### Optional Dependencies

@@ -25,6 +25,7 @@ QVariant PackageListModel::data(const QModelIndex &index, int role) const {
     case DescriptionRole: return pkg.description;
     case SourceRole: return pkg.source;
     case IconNameRole: return pkg.iconName;
+    case InstallationRole: return pkg.installation;
     case RepositoryRole: return pkg.repository;
     case UrlRole: return pkg.url;
     case SizeFormattedRole: return pkg.formattedSize();
@@ -46,6 +47,7 @@ QHash<int, QByteArray> PackageListModel::roleNames() const {
         {DescriptionRole, "description"},
         {SourceRole, "source"},
         {IconNameRole, "iconName"},
+        {InstallationRole, "installation"},
         {RepositoryRole, "repository"},
         {UrlRole, "url"},
         {SizeFormattedRole, "sizeFormatted"},
@@ -100,6 +102,7 @@ QVariantMap PackageListModel::get(int index) const {
         {QStringLiteral("description"), pkg.description},
         {QStringLiteral("source"), pkg.source},
         {QStringLiteral("iconName"), pkg.iconName},
+        {QStringLiteral("installation"), pkg.installation},
         {QStringLiteral("repository"), pkg.repository},
         {QStringLiteral("url"), pkg.url},
         {QStringLiteral("sizeFormatted"), pkg.formattedSize()},

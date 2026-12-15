@@ -50,16 +50,15 @@ void TarballService::installTarball(const QString &path, std::function<void(bool
     m_runner->runStreaming(label, QStringLiteral("bsdtar"),
         {QStringLiteral("--no-same-owner"), QStringLiteral("--no-same-permissions"),
          QStringLiteral("-xf"), QFileInfo(path).absoluteFilePath(), QStringLiteral("-C"), files},
-        [this, stage, name, done, label](bool ok, int) {
-            if (ok) {
-                QSaveFile manifest(stage->filePath(QStringLiteral("archive-name")));
-                const auto bytes = name.toUtf8();
-                const auto dest = QDir(rootDir()).filePath(QUuid::createUuid().toString(QUuid::WithoutBraces));
-                ok = manifest.open(QIODevice::WriteOnly) && manifest.write(bytes) == bytes.size()
-                    && manifest.commit() && QDir().rename(stage->path(), dest);
-                if (!ok) emit m_runner->taskFinished(label, false, QStringLiteral("Could not commit archive installation."));
-            }
-            if (done) done(ok);
+        [done](bool ok, int) { if (done) done(ok); },
+        [stage, name]() {
+            QSaveFile manifest(stage->filePath(QStringLiteral("archive-name")));
+            const auto bytes = name.toUtf8();
+            const auto dest = QDir(rootDir()).filePath(QUuid::createUuid().toString(QUuid::WithoutBraces));
+            if (!manifest.open(QIODevice::WriteOnly) || manifest.write(bytes) != bytes.size()
+                || !manifest.commit() || !QDir().rename(stage->path(), dest))
+                return QStringLiteral("Could not commit archive installation.");
+            return QString();
         });
 }
 }

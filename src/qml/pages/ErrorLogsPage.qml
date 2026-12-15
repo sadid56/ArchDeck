@@ -5,7 +5,7 @@ import org.kde.kirigami as Kirigami
 
 Kirigami.ScrollablePage {
     id: page
-    title: i18n("Error Logs (%1)", appController.errorLogModel.count)
+    title: i18n("Activity History (%1)", appController.errorLogModel.count)
 
     actions: [
         Kirigami.Action {
@@ -25,7 +25,7 @@ Kirigami.ScrollablePage {
             anchors.centerIn: parent
             visible: listView.count === 0
             icon.name: "checkmark"
-            text: i18n("No errors recorded")
+            text: i18n("No transactions recorded")
         }
 
         delegate: Kirigami.AbstractCard {

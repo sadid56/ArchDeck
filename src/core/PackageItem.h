@@ -44,6 +44,7 @@ public:
     QString source; // "pacman", "aur", "flatpak", "snap", "appimage", "tarball", "firmware", "kde_widget"
     QString iconName = QStringLiteral("package-x-generic");
     QString repository;
+    QString installation;
     QString url;
     qint64 installedSizeBytes = 0;
     bool installed = false;

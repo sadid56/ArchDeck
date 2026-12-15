@@ -7,7 +7,7 @@ import "../components"
 Kirigami.ScrollablePage {
     id: page
     title: i18n("Explore Packages")
-    signal removeRequested(string pkgId, string source)
+    signal removeRequested(string pkgId, string source, string scope)
     signal detailsRequested(var pkg)
 
     header: ColumnLayout {
@@ -68,14 +68,14 @@ Kirigami.ScrollablePage {
             pkgId: model.pkgId
             name: model.name
             version: model.version
-            description: model.description
+            description: model.installation ? model.repository + " (" + model.installation + ")  " + model.description : model.description
             source: model.source
             iconName: model.iconName
             repository: model.repository
             sizeFormatted: model.sizeFormatted
             installed: model.installed
-            onInstallClicked: appController.installPackage(model.pkgId, model.source, model.repository)
-            onRemoveClicked: page.removeRequested(model.pkgId, model.source)
+            onInstallClicked: appController.installPackage(model.pkgId, model.source, model.repository, model.installation)
+            onRemoveClicked: page.removeRequested(model.pkgId, model.source, model.installation)
             onDetailsRequested: page.detailsRequested(appController.exploreModel.get(index))
         }
     }

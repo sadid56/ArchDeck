@@ -11,6 +11,14 @@ Kirigami.ScrollablePage {
 
     Component.onCompleted: appController.refreshWidgets()
 
+    property string pendingWidget
+    Controls.Dialog {
+        id: removeDialog
+        modal: true
+        title: i18n("Remove widget %1?", page.pendingWidget)
+        standardButtons: Controls.Dialog.Ok | Controls.Dialog.Cancel
+        onAccepted: appController.removeWidget(page.pendingWidget)
+    }
     FileDialog {
         id: widgetDialog
         title: i18n("Install .plasmoid Widget")
@@ -51,7 +59,9 @@ Kirigami.ScrollablePage {
             iconName: model.iconName
             repository: model.repository
             installed: true
-            onRemoveClicked: appController.removeWidget(model.pkgId)
+            actionAvailable: repository === "User widget"
+            actionText: actionAvailable ? i18n("Remove") : i18n("System widget")
+            onRemoveClicked: { page.pendingWidget = pkgId; removeDialog.open() }
         }
     }
 }

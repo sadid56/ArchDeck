@@ -38,7 +38,8 @@ public:
     void runStreaming(const QString &taskLabel,
                       const QString &program,
                       const QStringList &args,
-                      std::function<void(bool ok, int exitCode)> onFinished = nullptr);
+                      std::function<void(bool ok, int exitCode)> onFinished = nullptr,
+                      std::function<QString()> finalize = {});
 
     void runPrivilegedKAuth(const QString &taskLabel,
                             const QString &actionId,

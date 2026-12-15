@@ -3,6 +3,11 @@
 #include <KAuth/ExecuteJob>
 #include <QStandardPaths>
 #include <QFile>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QVBoxLayout>
+#include <qtermwidget.h>
+#include <QProcessEnvironment>
 #include <QTemporaryDir>
 #include <memory>
 
@@ -15,6 +20,9 @@ CommandResult ShellRunner::runSync(const QString &program,
                                    const QStringList &args,
                                    int timeoutMs) {
     QProcess proc;
+    auto env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("LC_ALL"), QStringLiteral("C"));
+    proc.setProcessEnvironment(env);
     proc.start(program, args);
     if (!proc.waitForStarted(5000)) {
         return {-1, {}, QStringLiteral("Failed to start ") + program};
@@ -34,10 +42,21 @@ bool ShellRunner::commandExists(const QString &binary) {
     return !QStandardPaths::findExecutable(binary).isEmpty();
 }
 
-// Konsole owns the TTY so native transaction previews, password prompts and
-// provider choices remain interactive. Its exit status is not the child's.
+namespace {
+class TransactionDialog final : public QDialog {
+public:
+    bool running = true;
+    void reject() override { if (!running) QDialog::reject(); }
+};
+}
+
 void ShellRunner::runInteractive(const QString &label, const QString &program, const QStringList &args,
                                  std::function<void(bool)> done) {
+    if (m_running) {
+        emit outputLine(QStringLiteral("Another task is already running."), true);
+        if (done) done(false);
+        return;
+    }
     auto temp = std::make_shared<QTemporaryDir>();
     if (!temp->isValid()) {
         emit taskFinished(label, false, QStringLiteral("Cannot create transaction status directory."));
@@ -45,30 +64,55 @@ void ShellRunner::runInteractive(const QString &label, const QString &program, c
         return;
     }
     const QString result = temp->filePath(QStringLiteral("result"));
+    // Arguments travel separately from this fixed script, including through sudo.
     const QString script = QStringLiteral(R"(result=$1
 shift
 "$@"
 code=$?
 printf '%s' "$code" > "$result"
-printf '\nPress Enter to close. '
-read -r answer
 exit "$code")");
-    QStringList terminalArgs{QStringLiteral("--separate"), QStringLiteral("--nofork"), QStringLiteral("-e"),
-        QStringLiteral("/bin/sh"), QStringLiteral("-c"), script, QStringLiteral("archdeck"), result, program};
-    terminalArgs.append(args);
-    runStreaming(label, QStringLiteral("konsole"), terminalArgs,
-        [this, label, temp, result, done](bool ok, int) {
-            QFile file(result);
-            const bool success = ok && file.open(QIODevice::ReadOnly) && file.readAll() == "0";
-            if (ok && !success) emit taskFinished(label, false, QStringLiteral("Transaction failed or was interrupted."));
-            if (done) done(success);
-        });
+    QStringList shellArgs{QStringLiteral("-c"), script, QStringLiteral("archdeck"), result, program};
+    shellArgs.append(args);
+
+    auto *dialog = new TransactionDialog;
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowModality(Qt::ApplicationModal);
+    dialog->setWindowTitle(label);
+    dialog->resize(840, 540);
+    auto *layout = new QVBoxLayout(dialog);
+    auto *terminal = new QTermWidget(0, dialog);
+    terminal->setShellProgram(QStringLiteral("/bin/sh"));
+    terminal->setArgs(shellArgs);
+    terminal->setAutoClose(true);
+    layout->addWidget(terminal);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog);
+    buttons->setEnabled(false);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::close);
+    connect(terminal, &QTermWidget::finished, this, [this, dialog, buttons, temp, result, label, done]() {
+        QFile file(result);
+        const bool ok = file.open(QIODevice::ReadOnly) && file.readAll() == "0";
+        dialog->running = false;
+        buttons->setEnabled(true);
+        setRunning(false);
+        const auto message = ok ? QStringLiteral("Completed") : QStringLiteral("Failed or interrupted");
+        dialog->setWindowTitle(label + QStringLiteral(" — ") + message);
+        emit taskFinished(label, ok, message);
+        if (done) done(ok);
+    });
+    setRunning(true, label);
+    emit taskStarted(label);
+    emit outputLine(program + QLatin1Char(' ') + args.join(QLatin1Char(' ')), false);
+    dialog->show();
+    terminal->setFocus();
+    terminal->startShellProgram();
 }
 
 void ShellRunner::runStreaming(const QString &taskLabel,
                                const QString &program,
                                const QStringList &args,
-                               std::function<void(bool, int)> onFinished) {
+                               std::function<void(bool, int)> onFinished,
+                               std::function<QString()> finalize) {
     if (m_running) {
         emit outputLine(QStringLiteral("Another task is already running."), true);
         if (onFinished) onFinished(false, -1);
@@ -93,8 +137,12 @@ void ShellRunner::runStreaming(const QString &taskLabel,
         }
     });
     auto *process = m_process;
-    auto finish = [this, process, taskLabel, onFinished](bool ok, int code, const QString &message) {
+    auto finish = [this, process, taskLabel, onFinished, finalize](bool ok, int code, QString message) {
         if (m_process != process) return;
+        if (ok && finalize) {
+            const auto error = finalize();
+            if (!error.isEmpty()) { ok = false; code = -1; message = error; }
+        }
         m_process = nullptr;
         process->deleteLater();
         if (!ok) emit outputLine(message, true);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/ErrorLogModel.h"
+#include "core/SystemTools.h"
 #include "core/PackageListModel.h"
 #include "core/SettingsManager.h"
 #include "core/ShellRunner.h"
@@ -30,12 +31,14 @@ class AppController : public QObject {
     Q_PROPERTY(PackageListModel* widgetsModel READ widgetsModel CONSTANT)
     Q_PROPERTY(ErrorLogModel* errorLogModel READ errorLogModel CONSTANT)
     Q_PROPERTY(ShellRunner* shellRunner READ shellRunner CONSTANT)
+    Q_PROPERTY(SystemTools* systemTools READ systemTools CONSTANT)
     Q_PROPERTY(SettingsManager* settings READ settings CONSTANT)
     Q_PROPERTY(QStringList updateStatus READ updateStatus NOTIFY updateStatusChanged)
     Q_PROPERTY(bool busy READ isBusy NOTIFY busyChanged)
     Q_PROPERTY(QVariantMap healthSummary READ healthSummary NOTIFY healthSummaryChanged)
     Q_PROPERTY(QVariantMap securityAudit READ securityAudit NOTIFY securityAuditChanged)
     Q_PROPERTY(QVariantList archNews READ archNews NOTIFY archNewsChanged)
+    Q_PROPERTY(QVariantMap selfUpdateInfo READ selfUpdateInfo NOTIFY selfUpdateInfoChanged)
 
 public:
     explicit AppController(QObject *parent = nullptr);
@@ -48,6 +51,7 @@ public:
     PackageListModel *widgetsModel() { return &m_widgetsModel; }
     ErrorLogModel *errorLogModel() { return &m_errorLogModel; }
     ShellRunner *shellRunner() { return &m_shellRunner; }
+    SystemTools *systemTools() { return &m_systemTools; }
     SettingsManager *settings() { return &m_settings; }
 
     QStringList updateStatus() const { return m_updateStatus; }
@@ -55,6 +59,7 @@ public:
     QVariantMap healthSummary() const { return m_healthSummary; }
     QVariantMap securityAudit() const { return m_securityAudit; }
     QVariantList archNews() const { return m_archNews; }
+    QVariantMap selfUpdateInfo() const { return m_selfUpdateInfo; }
 
     Q_INVOKABLE void refreshInstalled();
     Q_INVOKABLE void searchPackages(const QString &query);
@@ -63,10 +68,10 @@ public:
     Q_INVOKABLE void refreshHealth();
     Q_INVOKABLE void refreshSecurity();
 
-    Q_INVOKABLE void installPackage(const QString &id, const QString &source, const QString &repository);
-    Q_INVOKABLE void removePackage(const QString &id, const QString &source);
+    Q_INVOKABLE void installPackage(const QString &id, const QString &source, const QString &repository, const QString &scope);
+    Q_INVOKABLE void removePackage(const QString &id, const QString &source, const QString &scope);
     Q_INVOKABLE QStringList getRequiredBy(const QString &pkgName, const QString &source) const;
-    Q_INVOKABLE void updateSource(const QString &source, const QString &target);
+    Q_INVOKABLE void updateSource(const QString &source, const QString &target, const QString &scope);
 
     Q_INVOKABLE void installLocalFile(const QString &fileUrlOrPath);
     Q_INVOKABLE void removeWidget(const QString &pluginId);
@@ -74,6 +79,8 @@ public:
     Q_INVOKABLE void fetchArchNews();
     Q_INVOKABLE QVariantMap getPackageDetails(const QString &pkgId, const QString &source) const;
     Q_INVOKABLE void openPacnewDiff(const QString &pacnewPath);
+    Q_INVOKABLE void checkSelfUpdate();
+    Q_INVOKABLE void updateArchDeckViaAur();
 
 signals:
     void busyChanged();
@@ -81,6 +88,7 @@ signals:
     void healthSummaryChanged();
     void securityAuditChanged();
     void archNewsChanged();
+    void selfUpdateInfoChanged();
     void toastRequested(const QString &message, bool isError);
 
 private:
@@ -88,6 +96,7 @@ private:
 
     SettingsManager m_settings;
     ShellRunner m_shellRunner;
+    SystemTools m_systemTools{&m_shellRunner, this};
     ErrorLogModel m_errorLogModel;
 
     PackageListModel m_installedModel;
@@ -106,6 +115,9 @@ private:
     MaintenanceService m_maintenance;
     SecurityService m_security;
 
+    quint64 m_searchGeneration = 0;
+    quint64 m_installedGeneration = 0;
+    QString m_taskOutput;
     QStringList m_updateStatus;
     bool m_checking = false;
     int m_pending = 0;
@@ -113,6 +125,7 @@ private:
     QVariantMap m_healthSummary;
     QVariantMap m_securityAudit;
     QVariantList m_archNews;
+    QVariantMap m_selfUpdateInfo;
     QNetworkAccessManager m_network;
     QThreadPool m_pool;
 };

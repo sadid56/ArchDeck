@@ -26,7 +26,7 @@ Kirigami.ScrollablePage {
 
             Controls.Label {
                 Kirigami.FormData.label: i18n("Orphan Packages:")
-                text: (appController.healthSummary.orphanCount ?? 0).toString()
+                text: (appController.healthSummary.orphanCount ?? "…").toString()
             }
             Controls.Label {
                 Kirigami.FormData.label: i18n("Pacman Cache Size:")
@@ -34,15 +34,15 @@ Kirigami.ScrollablePage {
             }
             Controls.Label {
                 Kirigami.FormData.label: i18n("Failed Systemd Units:")
-                text: (appController.healthSummary.failedUnitCount ?? 0).toString()
+                text: (appController.healthSummary.failedUnitCount ?? "…").toString()
             }
             Controls.Label {
                 Kirigami.FormData.label: i18n("Pacman DB Lock:")
-                text: appController.healthSummary.dbLocked ? i18n("Locked (/var/lib/pacman/db.lck)") : i18n("Unlocked")
+                text: appController.healthSummary.dbLockStatus ?? i18n("Checking…")
             }
             Controls.Label {
                 Kirigami.FormData.label: i18n(".pacnew / .pacsave:")
-                text: (appController.healthSummary.pacnewCount ?? 0).toString()
+                text: (appController.healthSummary.pacnewCount ?? "…").toString()
             }
         }
 

@@ -14,7 +14,7 @@ Kirigami.PromptDialog {
     title: i18n("Remove %1?", packageId)
     subtitle: requiredByList.length > 0
               ? i18n("Warning: %1 package(s) depend on %2: %3", requiredByList.length, packageId, requiredByList.join(", "))
-              : i18n("This will remove %1 (%2) and its unused dependencies.", packageId, source)
+              : i18n("Remove this item from %1?", source)
 
     standardButtons: Kirigami.Dialog.Cancel
     customFooterActions: [

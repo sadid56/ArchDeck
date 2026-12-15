@@ -8,6 +8,23 @@ Kirigami.Page {
     id: page
     title: i18n("Local Installer")
 
+    property url pendingFile
+    function review(file) {
+        pendingFile = file
+        reviewDialog.open()
+    }
+    Controls.Dialog {
+        id: reviewDialog
+        modal: true
+        title: i18n("Install local file?")
+        standardButtons: Controls.Dialog.Ok | Controls.Dialog.Cancel
+        contentItem: Controls.Label {
+            text: i18n("Install %1? An AppImage with the same filename will be replaced.", page.pendingFile.toString())
+            textFormat: Text.PlainText
+            wrapMode: Text.WordWrap
+        }
+        onAccepted: appController.installLocalFile(page.pendingFile)
+    }
     FileDialog {
         id: fileDialog
         title: i18n("Select Arch Package, AppImage, Plasmoid, or Tarball")
@@ -15,7 +32,7 @@ Kirigami.Page {
             i18n("Supported Packages (*.pkg.tar.zst *.pkg.tar.xz *.pkg.tar.gz *.AppImage *.appimage *.plasmoid *.tar.gz *.tar.xz *.tar.zst *.tgz)"),
             i18n("All Files (*)")
         ]
-        onAccepted: appController.installLocalFile(selectedFile)
+        onAccepted: page.review(selectedFile)
     }
 
     Rectangle {
@@ -31,7 +48,7 @@ Kirigami.Page {
             anchors.fill: parent
             onDropped: function(drop) {
                 if (drop.hasUrls && drop.urls.length > 0) {
-                    appController.installLocalFile(drop.urls[0])
+                    page.review(drop.urls[0])
                 }
             }
         }
@@ -41,7 +58,7 @@ Kirigami.Page {
             width: parent.width - Kirigami.Units.largeSpacing * 4
             icon.name: "document-open"
             text: i18n("Drop a .pkg.tar.zst, AppImage, .plasmoid, or Tarball here")
-            explanation: i18n(".pkg.tar.zst installs via pacman -U (Polkit). AppImages integrate into ~/Applications. Tarballs extract to ~/.local/opt.")
+            explanation: i18n(".pkg.tar.zst installs via an interactive pacman transaction. AppImages integrate into ~/Applications. Tarballs extract to ~/.local/opt/archdeck.")
             helpfulAction: Kirigami.Action {
                 text: i18n("Browse File...")
                 icon.name: "folder-open"

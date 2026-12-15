@@ -1,4 +1,5 @@
 #include "AurService.h"
+#include <QSet>
 
 namespace ArchDeck {
 
@@ -9,7 +10,7 @@ AurService::AurService(ShellRunner *runner, SettingsManager *settings, QObject *
 
 QString AurService::activeHelper() const {
     const QString preferred = m_settings->aurHelper();
-    if (ShellRunner::commandExists(preferred)) {
+    if ((preferred == QStringLiteral("yay") || preferred == QStringLiteral("paru")) && ShellRunner::commandExists(preferred)) {
         return preferred;
     }
     if (ShellRunner::commandExists(QStringLiteral("yay"))) return QStringLiteral("yay");
@@ -24,26 +25,28 @@ QString AurService::fetchPkgbuild(const QString &pkgName) const {
     return res.success() ? res.stdOut : QString();
 }
 
-QVector<PackageItem> AurService::listForeignPackages() const {
-    QVector<PackageItem> items;
-    const auto res = ShellRunner::runSync(QStringLiteral("pacman"), {QStringLiteral("-Qm")});
-    if (!res.success()) return items;
-
-    const auto lines = res.stdOut.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-    for (const auto &line : lines) {
-        const auto parts = line.split(QLatin1Char(' '), Qt::SkipEmptyParts);
-        if (parts.size() >= 2) {
-            PackageItem item;
-            item.id = parts[0];
-            item.name = parts[0];
-            item.version = parts[1];
-            item.source = QStringLiteral("aur");
-            item.repository = QStringLiteral("AUR");
-            item.installed = true;
-            items.append(std::move(item));
+void AurService::identifyForeignPackages(QVector<PackageItem> &packages) const {
+    const QString helper = activeHelper();
+    if (helper.isEmpty()) return;
+    QStringList names;
+    for (const auto &pkg : packages)
+        if (pkg.source == QStringLiteral("foreign")) names.append(pkg.id);
+    QSet<QString> found;
+    for (qsizetype start = 0; start < names.size(); start += 100) {
+        QStringList args{QStringLiteral("-Si"), QStringLiteral("--aur"), QStringLiteral("--")};
+        args.append(names.mid(start, 100));
+        const auto result = ShellRunner::runSync(helper, args);
+        for (const auto &line : result.stdOut.split(QLatin1Char('\n'))) {
+            if (line.section(QLatin1Char(':'), 0, 0).trimmed() == QStringLiteral("Name"))
+                found.insert(line.section(QLatin1Char(':'), 1).trimmed());
         }
     }
-    return items;
+    for (auto &pkg : packages) {
+        if (pkg.source == QStringLiteral("foreign") && found.contains(pkg.id)) {
+            pkg.source = QStringLiteral("aur");
+            pkg.repository = QStringLiteral("AUR");
+        }
+    }
 }
 
 QVector<PackageItem> AurService::searchAur(const QString &query) const {

@@ -17,6 +17,7 @@ include(ECMSetupVersion)
 include(FeatureSummary)
 
 find_package(PkgConfig REQUIRED)
+pkg_check_modules(TERMINAL REQUIRED IMPORTED_TARGET qtermwidget6)
 pkg_check_modules(ALPM REQUIRED IMPORTED_TARGET libalpm)
 
 find_package(Qt6 REQUIRED COMPONENTS
@@ -54,6 +55,8 @@ qt_add_executable(archdeck
     src/core/SettingsManager.cpp
     src/core/ErrorLogModel.h
     src/core/ErrorLogModel.cpp
+    src/core/SystemTools.h
+    src/core/SystemTools.cpp
     src/core/AppController.h
     src/core/AppController.cpp
     src/services/AlpmService.h
@@ -96,6 +99,7 @@ qt_add_qml_module(archdeck
         src/qml/pages/MaintenancePage.qml
         src/qml/pages/SecurityPage.qml
         src/qml/pages/ErrorLogsPage.qml
+        src/qml/pages/SystemPage.qml
         src/qml/pages/SettingsPage.qml
 )
 
@@ -121,6 +125,7 @@ target_link_libraries(archdeck PRIVATE
     KF6::AuthCore
     KF6::StatusNotifierItem
     KF6::WindowSystem
+    PkgConfig::TERMINAL
     PkgConfig::ALPM
 )
 
@@ -145,3 +150,12 @@ install(FILES assets/icon/archdeck_icon.svg DESTINATION ${KDE_INSTALL_ICONDIR}/h
 install(FILES assets/icon/archdeck_icon.png DESTINATION ${KDE_INSTALL_ICONDIR}/hicolor/256x256/apps RENAME archdeck.png)
 
 feature_summary(WHAT ALL FATAL_ON_MISSING_REQUIRED_PACKAGES)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(archdeck-safety-test tests/safety.cpp src/core/ShellRunner.cpp
+        src/core/PackageItem.cpp src/services/AppImageService.cpp src/services/TarballService.cpp)
+    target_include_directories(archdeck-safety-test PRIVATE src)
+    target_link_libraries(archdeck-safety-test PRIVATE Qt6::Widgets PkgConfig::TERMINAL KF6::AuthCore)
+    add_test(NAME safety COMMAND archdeck-safety-test)
+endif()

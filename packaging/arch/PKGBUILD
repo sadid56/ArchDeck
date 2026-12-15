@@ -20,7 +20,7 @@ depends=(
   'qqc2-desktop-style'
   'pacman'
   'pacman-contrib'
-  'konsole'
+  'qtermwidget'
   'sudo'
   'polkit-kde-agent'
 )
@@ -43,11 +43,20 @@ conflicts=('archdeck')
 source=("git+${url}.git")
 sha256sums=('SKIP')
 
+if [[ -n ${ARCHDECK_SOURCE_DIR:-} ]]; then
+  source=()
+  sha256sums=()
+fi
+
 build() {
-  cmake -B build -S "ArchDeck" \
+  cmake -B build -S "${ARCHDECK_SOURCE_DIR:-ArchDeck}" \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX=/usr
   cmake --build build -j"$(nproc)"
+}
+
+check() {
+  ctest --test-dir build --output-on-failure
 }
 
 package() {

@@ -6,3 +6,8 @@ Icon=archdeck
 Name=Run Arch System Maintenance
 Description=Authentication is required to perform Arch Linux system maintenance tasks.
 Policy=auth_admin
+
+[org.archdeck.auth.saveconfig]
+Name=Save Pacman Configuration
+Description=Allow ArchDeck to replace /etc/pacman.conf with the reviewed configuration and keep a backup.
+Policy=auth_admin

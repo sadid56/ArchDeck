@@ -10,6 +10,11 @@ Kirigami.ScrollablePage {
     Kirigami.FormLayout {
         width: page.width - Kirigami.Units.largeSpacing * 2
 
+        Controls.CheckBox {
+            text: i18n("Look up installed foreign package names in the AUR")
+            checked: appController.settings.identifyAur
+            onToggled: appController.settings.identifyAur = checked
+        }
         Controls.ComboBox {
             Kirigami.FormData.label: i18n("Preferred AUR Helper:")
             model: ["yay", "paru"]
@@ -42,6 +47,51 @@ Kirigami.ScrollablePage {
             text: i18n("Automatically check for updates on launch")
             checked: appController.settings.autoCheckUpdates
             onToggled: appController.settings.autoCheckUpdates = checked
+        }
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: i18n("ArchDeck App Updates")
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: i18n("Current Version:")
+            spacing: Kirigami.Units.smallSpacing
+            Controls.Label {
+                text: "v" + Qt.application.version
+                font.bold: true
+            }
+            Controls.Button {
+                text: i18n("Check for Updates")
+                icon.name: "view-refresh"
+                onClicked: appController.checkSelfUpdate()
+            }
+        }
+
+        Controls.Label {
+            visible: appController.selfUpdateInfo.checked ?? false
+            text: (appController.selfUpdateInfo.available ?? false)
+                  ? i18n("Update available: v%1", appController.selfUpdateInfo.latestVersion)
+                  : i18n("ArchDeck is up to date.")
+            color: (appController.selfUpdateInfo.available ?? false)
+                   ? Kirigami.Theme.positiveTextColor
+                   : Kirigami.Theme.textColor
+        }
+
+        RowLayout {
+            visible: appController.selfUpdateInfo.available ?? false
+            spacing: Kirigami.Units.smallSpacing
+            Controls.Button {
+                text: i18n("Update via AUR")
+                icon.name: "system-software-update"
+                enabled: (appController.selfUpdateInfo.aurHelperAvailable ?? false) && !appController.shellRunner.running
+                onClicked: appController.updateArchDeckViaAur()
+            }
+            Controls.Button {
+                text: i18n("Open Release Page")
+                icon.name: "internet-web-browser"
+                onClicked: Qt.openUrlExternally(appController.selfUpdateInfo.releaseUrl)
+            }
         }
     }
 }

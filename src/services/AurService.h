@@ -17,7 +17,7 @@ public:
 
     QString activeHelper() const;
     QString fetchPkgbuild(const QString &pkgName) const;
-    QVector<PackageItem> listForeignPackages() const;
+    void identifyForeignPackages(QVector<PackageItem> &packages) const;
     QVector<PackageItem> searchAur(const QString &query) const;
     QVector<PackageItem> checkUpdates(QString &status) const;
 

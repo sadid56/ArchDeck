@@ -1,4 +1,6 @@
 import QtQuick
+import "pages"
+import "components"
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
@@ -22,11 +24,13 @@ Kirigami.ApplicationWindow {
     }
 
     property int currentPageIndex: 0
+    property string pendingScope: ""
     property string pendingRemoveId: ""
     property string pendingRemoveSource: ""
     property var pendingRequiredBy: []
 
-    function requestRemove(pkgId, source) {
+    function requestRemove(pkgId, source, scope) {
+        pendingScope = scope
         pendingRemoveId = pkgId
         pendingRemoveSource = source
         pendingRequiredBy = appController.getRequiredBy(pkgId, source)
@@ -62,6 +66,7 @@ Kirigami.ApplicationWindow {
     }
 
     onClosing: function(close) {
+        if (appController.shellRunner.running) { close.accepted = false; return }
         if (appController.settings.minimizeToTray) {
             close.accepted = false
             root.hide()
@@ -117,6 +122,12 @@ Kirigami.ApplicationWindow {
 
         actions: [
             Kirigami.Action {
+                text: i18n("System")
+                icon.name: "preferences-system"
+                checked: root.currentPageIndex === 9
+                onTriggered: root.switchPage(9, systemPageComponent)
+            },
+            Kirigami.Action {
                 text: i18n("Explore")
                 icon.name: "system-search"
                 checked: root.currentPageIndex === 0
@@ -159,7 +170,7 @@ Kirigami.ApplicationWindow {
                 onTriggered: root.switchPage(6, securityPageComponent)
             },
             Kirigami.Action {
-                text: i18n("Error Logs")
+                text: i18n("Activity History")
                 icon.name: "dialog-warning"
                 checked: root.currentPageIndex === 7
                 onTriggered: root.switchPage(7, errorLogsPageComponent)
@@ -178,17 +189,18 @@ Kirigami.ApplicationWindow {
     Component {
         id: explorePageComponent
         ExplorePage {
-            onRemoveRequested: (id, src) => root.requestRemove(id, src)
+            onRemoveRequested: (id, src, scope) => root.requestRemove(id, src, scope)
             onDetailsRequested: (pkg) => root.openDetails(pkg)
         }
     }
     Component {
         id: installedPageComponent
         InstalledPage {
-            onRemoveRequested: (id, src) => root.requestRemove(id, src)
+            onRemoveRequested: (id, src, scope) => root.requestRemove(id, src, scope)
             onDetailsRequested: (pkg) => root.openDetails(pkg)
         }
     }
+    Component { id: systemPageComponent; SystemPage {} }
     Component { id: updatesPageComponent; UpdatesPage {} }
     Component { id: localInstallerPageComponent; LocalInstallerPage {} }
     Component { id: widgetsPageComponent; WidgetsPage {} }
@@ -206,7 +218,7 @@ Kirigami.ApplicationWindow {
         packageId: root.pendingRemoveId
         source: root.pendingRemoveSource
         requiredByList: root.pendingRequiredBy
-        onConfirmed: appController.removePackage(root.pendingRemoveId, root.pendingRemoveSource)
+        onConfirmed: appController.removePackage(root.pendingRemoveId, root.pendingRemoveSource, root.pendingScope)
     }
 
     PackageDetailsDialog {
