@@ -55,9 +55,10 @@ Kirigami.ApplicationWindow {
     }
 
     function switchPage(index) {
-        const pages = [explorePageComponent, installedPageComponent, updatesPageComponent, localInstallerPageComponent,
-                       widgetsPageComponent, maintenancePageComponent, securityPageComponent, errorLogsPageComponent,
-                       settingsPageComponent, systemPageComponent]
+        const pages = [explorePage, installedPage, updatesPage, localInstallerPage,
+                       widgetsPage, maintenancePage, securityPage, errorLogsPage,
+                       settingsPage, systemPage]
+        if (index < 0 || index >= pages.length) return
         currentPageIndex = index
         pageStack.clear()
         pageStack.push(pages[index])
@@ -194,30 +195,31 @@ Kirigami.ApplicationWindow {
         ]
     }
 
-    pageStack.initialPage: explorePageComponent
+    pageStack.initialPage: explorePage
 
-    Component {
-        id: explorePageComponent
+    Item {
+        id: pagePool
+        visible: false
+
         ExplorePage {
+            id: explorePage
             onRemoveRequested: (id, src, scope) => root.requestRemove(id, src, scope)
             onDetailsRequested: (pkg) => root.openDetails(pkg)
         }
-    }
-    Component {
-        id: installedPageComponent
         InstalledPage {
+            id: installedPage
             onRemoveRequested: (id, src, scope) => root.requestRemove(id, src, scope)
             onDetailsRequested: (pkg) => root.openDetails(pkg)
         }
+        SystemPage { id: systemPage }
+        UpdatesPage { id: updatesPage }
+        LocalInstallerPage { id: localInstallerPage }
+        WidgetsPage { id: widgetsPage }
+        MaintenancePage { id: maintenancePage }
+        SecurityPage { id: securityPage }
+        ErrorLogsPage { id: errorLogsPage }
+        SettingsPage { id: settingsPage }
     }
-    Component { id: systemPageComponent; SystemPage {} }
-    Component { id: updatesPageComponent; UpdatesPage {} }
-    Component { id: localInstallerPageComponent; LocalInstallerPage {} }
-    Component { id: widgetsPageComponent; WidgetsPage {} }
-    Component { id: maintenancePageComponent; MaintenancePage {} }
-    Component { id: securityPageComponent; SecurityPage {} }
-    Component { id: errorLogsPageComponent; ErrorLogsPage {} }
-    Component { id: settingsPageComponent; SettingsPage {} }
 
     footer: LiveConsoleDrawer {
         id: consoleDrawer
