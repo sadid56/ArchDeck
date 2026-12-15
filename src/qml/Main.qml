@@ -12,6 +12,7 @@ Kirigami.ApplicationWindow {
     height: 760
     minimumWidth: 880
     minimumHeight: 580
+    visible: true
     color: "transparent"
 
     background: Rectangle {
@@ -58,7 +59,8 @@ Kirigami.ApplicationWindow {
                        widgetsPageComponent, maintenancePageComponent, securityPageComponent, errorLogsPageComponent,
                        settingsPageComponent, systemPageComponent]
         currentPageIndex = index
-        pageStack.replace(pages[index])
+        pageStack.clear()
+        pageStack.push(pages[index])
     }
 
     Connections {
@@ -95,7 +97,12 @@ Kirigami.ApplicationWindow {
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
                 width: 1
-                color: Kirigami.Theme.separatorColor
+                color: Qt.rgba(
+                    Kirigami.Theme.textColor.r,
+                    Kirigami.Theme.textColor.g,
+                    Kirigami.Theme.textColor.b,
+                    0.18
+                )
                 opacity: 0.5
             }
         }

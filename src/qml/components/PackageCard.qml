@@ -40,9 +40,9 @@ Kirigami.AbstractCard {
                       ? Qt.rgba(Kirigami.Theme.highlightColor.r,
                                 Kirigami.Theme.highlightColor.g,
                                 Kirigami.Theme.highlightColor.b, 0.65)
-                      : Qt.rgba(Kirigami.Theme.separatorColor.r,
-                                Kirigami.Theme.separatorColor.g,
-                                Kirigami.Theme.separatorColor.b, 0.5)
+                      : Qt.rgba(Kirigami.Theme.textColor.r,
+                                Kirigami.Theme.textColor.g,
+                                Kirigami.Theme.textColor.b, 0.16)
 
         Behavior on border.color { ColorAnimation { duration: 120 } }
         Behavior on color { ColorAnimation { duration: 120 } }

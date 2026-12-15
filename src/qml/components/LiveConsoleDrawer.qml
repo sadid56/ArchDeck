@@ -10,7 +10,7 @@ Rectangle {
 
     implicitHeight: expanded ? 220 : 38
     color: Kirigami.Theme.alternateBackgroundColor
-    border.color: Kirigami.Theme.separatorColor
+    border.color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.18)
     border.width: 1
 
     Behavior on implicitHeight {

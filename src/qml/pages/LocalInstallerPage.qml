@@ -40,7 +40,9 @@ Kirigami.Page {
         anchors.margins: Kirigami.Units.largeSpacing * 2
         radius: 12
         color: Kirigami.Theme.alternateBackgroundColor
-        border.color: dropArea.containsDrag ? Kirigami.Theme.highlightColor : Kirigami.Theme.separatorColor
+        border.color: dropArea.containsDrag
+                      ? Kirigami.Theme.highlightColor
+                      : Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.2)
         border.width: dropArea.containsDrag ? 2 : 1
 
         DropArea {
