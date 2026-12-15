@@ -91,6 +91,7 @@ add_library(archdeck-core STATIC
 qt_add_qml_module(archdeck
     URI org.archdeck
     VERSION 1.0
+    RESOURCE_PREFIX /qt/qml
     QML_FILES
         src/qml/Main.qml
         src/qml/components/PackageCard.qml

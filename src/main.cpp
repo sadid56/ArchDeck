@@ -15,6 +15,7 @@
 #include <QTimer>
 #include <QUrl>
 #include <QWindow>
+#include <cstdio>
 
 int main(int argc, char *argv[]) {
     QApplication app(argc, argv);
@@ -52,7 +53,7 @@ int main(int argc, char *argv[]) {
     }
 
     if (engine.rootObjects().isEmpty()) {
-        qCritical("ArchDeck: failed to load QML root object.");
+        std::fprintf(stderr, "ArchDeck: failed to load QML root object.\n");
         return -1;
     }
 
