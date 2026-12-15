@@ -1,0 +1,55 @@
+# Maintainer: Sadid <sadidhasanx@gmail.com>
+pkgname=archdeck-git
+pkgver=2.0.0
+pkgrel=1
+pkgdesc="All-in-one Unified Package & Application Manager for Arch Linux / KDE Plasma (Qt 6 + Kirigami)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/sadid56/ArchDeck"
+license=('MIT')
+depends=(
+  'qt6-base'
+  'qt6-declarative'
+  'qt6-svg'
+  'kirigami'
+  'kcoreaddons'
+  'ki18n'
+  'kpackage'
+  'kauth'
+  'kstatusnotifieritem'
+  'kwindowsystem'
+  'qqc2-desktop-style'
+  'pacman'
+  'pacman-contrib'
+  'konsole'
+  'sudo'
+  'polkit-kde-agent'
+)
+makedepends=(
+  'cmake'
+  'extra-cmake-modules'
+  'git'
+  'pkgconf'
+)
+optdepends=(
+  'yay: AUR package management'
+  'paru: AUR package management'
+  'flatpak: Flatpak application support'
+  'snapd: Snap package support'
+  'fwupd: Firmware update management'
+  'reflector: Fastest mirrorlist ranking'
+)
+provides=('archdeck')
+conflicts=('archdeck')
+source=("git+${url}.git")
+sha256sums=('SKIP')
+
+build() {
+  cmake -B build -S "ArchDeck" \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build build -j"$(nproc)"
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+}

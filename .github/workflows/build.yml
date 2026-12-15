@@ -1,0 +1,34 @@
+name: Build ArchDeck (Arch Linux)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Update system and install dependencies
+        run: |
+          pacman -Syu --noconfirm \
+            base-devel cmake extra-cmake-modules git pkgconf \
+            qt6-base qt6-declarative qt6-svg \
+            kirigami kcoreaddons ki18n kpackage kauth kstatusnotifieritem kwindowsystem qqc2-desktop-style \
+            pacman
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake
+        run: |
+          cmake -B build -S . \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr
+
+      - name: Build
+        run: |
+          cmake --build build -j"$(nproc)"

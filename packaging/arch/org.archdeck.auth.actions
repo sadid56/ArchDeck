@@ -1,0 +1,8 @@
+[Domain]
+Name=ArchDeck Privileged Helper
+Icon=archdeck
+
+[org.archdeck.auth.maintenance]
+Name=Run Arch System Maintenance
+Description=Authentication is required to perform Arch Linux system maintenance tasks.
+Policy=auth_admin

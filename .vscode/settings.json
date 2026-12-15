@@ -1,9 +1,12 @@
 {
   "cSpell.words": [
+    "alpm",
     "appimage",
     "archdeck",
     "btrfs",
+    "checkmark",
     "crashpad",
+    "DCMAKE",
     "Deprioritize",
     "detailpage",
     "downloadlink",
@@ -12,6 +15,7 @@
     "kpackagetool",
     "kplugin",
     "maint",
+    "makepkg",
     "mirrorlist",
     "noconfirm",
     "Paccache",
@@ -21,12 +25,16 @@
     "personid",
     "pkexec",
     "pkgbay",
+    "pkgbuild",
     "Plasmoid",
     "Polkit",
     "prefs",
     "Qdtq",
+    "rgba",
+    "runpacman",
     "Snapcraft",
     "tzst"
   ],
-  "cmake.sourceDirectory": "/home/sadid/Projects/ArchDeck/linux"
+  "cmake.sourceDirectory": "${workspaceFolder}",
+  "qt-qml.qmlls.enabled": false
 }

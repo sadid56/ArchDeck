@@ -1,0 +1,147 @@
+cmake_minimum_required(VERSION 3.22)
+
+project(archdeck VERSION 2.0.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
+
+find_package(ECM 6.0.0 REQUIRED NO_MODULE)
+set(CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
+
+include(KDEInstallDirs)
+include(KDECMakeSettings)
+include(KDECompilerSettings NO_POLICY_SCOPE)
+include(ECMSetupVersion)
+include(FeatureSummary)
+
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(ALPM REQUIRED IMPORTED_TARGET libalpm)
+
+find_package(Qt6 REQUIRED COMPONENTS
+    Core
+    Gui
+    Quick
+    Qml
+    QuickControls2
+    Widgets
+    DBus
+    Svg
+    Concurrent
+    Network
+)
+
+find_package(KF6 REQUIRED COMPONENTS
+    Kirigami
+    CoreAddons
+    I18n
+    Package
+    Auth
+    StatusNotifierItem
+    WindowSystem
+)
+
+qt_add_executable(archdeck
+    src/main.cpp
+    src/core/PackageItem.h
+    src/core/PackageItem.cpp
+    src/core/PackageListModel.h
+    src/core/PackageListModel.cpp
+    src/core/ShellRunner.h
+    src/core/ShellRunner.cpp
+    src/core/SettingsManager.h
+    src/core/SettingsManager.cpp
+    src/core/ErrorLogModel.h
+    src/core/ErrorLogModel.cpp
+    src/core/AppController.h
+    src/core/AppController.cpp
+    src/services/AlpmService.h
+    src/services/AlpmService.cpp
+    src/services/AurService.h
+    src/services/AurService.cpp
+    src/services/FlatpakService.h
+    src/services/FlatpakService.cpp
+    src/services/SnapService.h
+    src/services/SnapService.cpp
+    src/services/AppImageService.h
+    src/services/AppImageService.cpp
+    src/services/TarballService.h
+    src/services/TarballService.cpp
+    src/services/FirmwareService.h
+    src/services/FirmwareService.cpp
+    src/services/KdeWidgetsService.h
+    src/services/KdeWidgetsService.cpp
+    src/services/MaintenanceService.h
+    src/services/MaintenanceService.cpp
+    src/services/SecurityService.h
+    src/services/SecurityService.cpp
+)
+
+qt_add_qml_module(archdeck
+    URI org.archdeck
+    VERSION 1.0
+    QML_FILES
+        src/qml/Main.qml
+        src/qml/components/PackageCard.qml
+        src/qml/components/PackageDetailsDialog.qml
+        src/qml/components/LiveConsoleDrawer.qml
+        src/qml/components/RemovalRiskDialog.qml
+        src/qml/components/SourceFilterBar.qml
+        src/qml/pages/ExplorePage.qml
+        src/qml/pages/InstalledPage.qml
+        src/qml/pages/UpdatesPage.qml
+        src/qml/pages/LocalInstallerPage.qml
+        src/qml/pages/WidgetsPage.qml
+        src/qml/pages/MaintenancePage.qml
+        src/qml/pages/SecurityPage.qml
+        src/qml/pages/ErrorLogsPage.qml
+        src/qml/pages/SettingsPage.qml
+)
+
+target_include_directories(archdeck PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_link_libraries(archdeck PRIVATE
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets
+    Qt6::Quick
+    Qt6::Qml
+    Qt6::QuickControls2
+    Qt6::DBus
+    Qt6::Svg
+    Qt6::Concurrent
+    Qt6::Network
+    KF6::Kirigami
+    KF6::CoreAddons
+    KF6::I18n
+    KF6::Package
+    KF6::AuthCore
+    KF6::StatusNotifierItem
+    KF6::WindowSystem
+    PkgConfig::ALPM
+)
+
+# KAuth Polkit Helper for privileged pacman / maintenance operations
+add_executable(archdeck-auth-helper
+    src/auth/AuthHelper.h
+    src/auth/AuthHelper.cpp
+)
+
+target_link_libraries(archdeck-auth-helper PRIVATE
+    Qt6::Core
+    KF6::AuthCore
+)
+
+install(TARGETS archdeck ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
+install(TARGETS archdeck-auth-helper DESTINATION ${KAUTH_HELPER_INSTALL_DIR})
+kauth_install_helper_files(archdeck-auth-helper org.archdeck.auth root)
+kauth_install_actions(org.archdeck.auth packaging/arch/org.archdeck.auth.actions)
+
+install(FILES packaging/arch/archdeck.desktop DESTINATION ${KDE_INSTALL_APPDIR})
+install(FILES assets/icon/archdeck_icon.svg DESTINATION ${KDE_INSTALL_ICONDIR}/hicolor/scalable/apps RENAME archdeck.svg)
+install(FILES assets/icon/archdeck_icon.png DESTINATION ${KDE_INSTALL_ICONDIR}/hicolor/256x256/apps RENAME archdeck.png)
+
+feature_summary(WHAT ALL FATAL_ON_MISSING_REQUIRED_PACKAGES)

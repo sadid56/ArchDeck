@@ -1,0 +1,324 @@
+#include "AppController.h"
+#include <QFutureWatcher>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QProcess>
+#include <QUrl>
+#include <QXmlStreamReader>
+#include <QtConcurrent/QtConcurrentRun>
+
+namespace ArchDeck {
+
+AppController::AppController(QObject *parent)
+    : QObject(parent)
+    , m_alpm(&m_shellRunner, this)
+    , m_aur(&m_shellRunner, &m_settings, this)
+    , m_flatpak(&m_shellRunner, this)
+    , m_snap(&m_shellRunner, this)
+    , m_appImage(this)
+    , m_tarball(&m_shellRunner, this)
+    , m_firmware(&m_shellRunner, this)
+    , m_kdeWidgets(&m_shellRunner, this)
+    , m_maintenance(&m_shellRunner, this)
+    , m_security(this) {
+
+    connect(&m_shellRunner, &ShellRunner::taskFinished, this, [this](const QString &label, bool ok, const QString &msg) {
+        if (!ok) {
+            m_errorLogModel.addLog(label, msg);
+        }
+        emit toastRequested(ok ? QStringLiteral("%1 completed").arg(label) : QStringLiteral("%1 failed: %2").arg(label, msg), !ok);
+    });
+}
+
+AppController::~AppController() { m_pool.waitForDone(); }
+
+void AppController::setBusy(bool busy) {
+    m_pending += busy ? 1 : -1;
+    busy = m_pending > 0;
+    if (m_busy == busy) return;
+    m_busy = busy;
+    emit busyChanged();
+}
+
+void AppController::refreshInstalled() {
+    setBusy(true);
+    auto *watcher = new QFutureWatcher<QVector<PackageItem>>(this);
+    connect(watcher, &QFutureWatcher<QVector<PackageItem>>::finished, this, [this, watcher]() {
+        m_installedModel.setPackages(watcher->result());
+        watcher->deleteLater();
+        setBusy(false);
+    });
+    watcher->setFuture(QtConcurrent::run(&m_pool, [this]() {
+        QVector<PackageItem> all = m_alpm.listInstalled();
+        if (m_settings.enableFlatpak()) {
+            all.append(m_flatpak.listInstalled());
+        }
+        if (m_settings.enableSnap()) {
+            all.append(m_snap.listInstalled());
+        }
+        all.append(m_appImage.listInstalled());
+        all.append(m_tarball.listInstalled());
+        return all;
+    }));
+}
+
+void AppController::searchPackages(const QString &query) {
+    if (query.trimmed().isEmpty()) {
+        m_exploreModel.clear();
+        return;
+    }
+    setBusy(true);
+    auto *watcher = new QFutureWatcher<QVector<PackageItem>>(this);
+    connect(watcher, &QFutureWatcher<QVector<PackageItem>>::finished, this, [this, watcher]() {
+        m_exploreModel.setPackages(watcher->result());
+        watcher->deleteLater();
+        setBusy(false);
+    });
+    watcher->setFuture(QtConcurrent::run(&m_pool, [this, query]() {
+        QVector<PackageItem> results = m_alpm.searchSync(query);
+        results.append(m_aur.searchAur(query));
+        if (m_settings.enableFlatpak()) {
+            results.append(m_flatpak.search(query));
+        }
+        if (m_settings.enableSnap()) {
+            results.append(m_snap.search(query));
+        }
+        return results;
+    }));
+}
+
+void AppController::checkUpdates() {
+    if (m_checking) return;
+    m_checking = true;
+    setBusy(true);
+    using Result = QPair<QVector<PackageItem>, QStringList>;
+    auto *watcher = new QFutureWatcher<Result>(this);
+    connect(watcher, &QFutureWatcher<Result>::finished, this, [this, watcher]() {
+        const auto result = watcher->result();
+        m_updatesModel.setPackages(result.first);
+        m_updateStatus = result.second;
+        emit updateStatusChanged();
+        watcher->deleteLater();
+        m_checking = false;
+        setBusy(false);
+    });
+    const bool flatpak = m_settings.enableFlatpak();
+    watcher->setFuture(QtConcurrent::run(&m_pool, [this, flatpak]() {
+        Result result;
+        auto check = [&result](const QString &label, const auto &service) {
+            QString status;
+            result.first.append(service.checkUpdates(status));
+            result.second.append(label + QStringLiteral(": ") + status);
+        };
+        check(QStringLiteral("Pacman"), m_alpm);
+        check(QStringLiteral("AUR"), m_aur);
+        if (flatpak) check(QStringLiteral("Flatpak"), m_flatpak);
+        check(QStringLiteral("Firmware"), m_firmware);
+        return result;
+    }));
+}
+
+void AppController::refreshWidgets() {
+    m_widgetsModel.setPackages(m_kdeWidgets.listInstalledWidgets());
+}
+
+void AppController::refreshHealth() {
+    auto *watcher = new QFutureWatcher<QVariantMap>(this);
+    connect(watcher, &QFutureWatcher<QVariantMap>::finished, this, [this, watcher]() {
+        m_healthSummary = watcher->result();
+        emit healthSummaryChanged();
+        watcher->deleteLater();
+    });
+    watcher->setFuture(QtConcurrent::run(&m_pool, [this]() {
+        return m_maintenance.fetchSystemHealth();
+    }));
+}
+
+void AppController::refreshSecurity() {
+    auto *watcher = new QFutureWatcher<QVariantMap>(this);
+    connect(watcher, &QFutureWatcher<QVariantMap>::finished, this, [this, watcher]() {
+        m_securityAudit = watcher->result();
+        emit securityAuditChanged();
+        watcher->deleteLater();
+    });
+    watcher->setFuture(QtConcurrent::run(&m_pool, [this]() {
+        return m_security.runSecurityAudit();
+    }));
+}
+
+void AppController::installPackage(const QString &id, const QString &source, const QString &repository) {
+    auto onDone = [this](bool ok) {
+        if (ok) refreshInstalled();
+    };
+    if (source == QStringLiteral("pacman")) {
+        m_alpm.installPackages({repository + QLatin1Char('/') + id}, onDone);
+    } else if (source == QStringLiteral("aur")) {
+        m_aur.installPackage(id, onDone);
+    } else if (source == QStringLiteral("flatpak")) {
+        m_flatpak.install(id, onDone);
+    } else if (source == QStringLiteral("snap")) {
+        m_snap.install(id, onDone);
+    }
+}
+
+void AppController::removePackage(const QString &id, const QString &source) {
+    auto onDone = [this](bool ok) {
+        if (ok) refreshInstalled();
+    };
+    if (source == QStringLiteral("pacman") || source == QStringLiteral("foreign")) {
+        m_alpm.removePackages({id}, onDone);
+    } else if (source == QStringLiteral("aur")) {
+        m_aur.removePackage(id, onDone);
+    } else if (source == QStringLiteral("flatpak")) {
+        m_flatpak.remove(id, onDone);
+    } else if (source == QStringLiteral("snap")) {
+        m_snap.remove(id, onDone);
+    } else if (source == QStringLiteral("tarball")) {
+        const bool ok = m_tarball.remove(id);
+        emit m_shellRunner.taskFinished(QStringLiteral("Remove managed archive"), ok, ok ? QStringLiteral("Completed") : QStringLiteral("Removal failed"));
+        refreshInstalled();
+    } else if (source == QStringLiteral("appimage")) {
+        QString err;
+        const bool ok = m_appImage.removeAppImage(id, &err);
+        if (!ok) m_errorLogModel.addLog(QStringLiteral("AppImage"), err);
+        emit toastRequested(ok ? QStringLiteral("Removed AppImage %1").arg(id) : err, !ok);
+        if (ok) refreshInstalled();
+    }
+}
+
+QStringList AppController::getRequiredBy(const QString &pkgName, const QString &source) const {
+    if (source == QStringLiteral("pacman") || source == QStringLiteral("aur") || source == QStringLiteral("foreign")) {
+        return m_alpm.requiredBy(pkgName);
+    }
+    return {};
+}
+
+void AppController::updateSource(const QString &source, const QString &target) {
+    auto done = [this](bool) { checkUpdates(); refreshInstalled(); };
+    if (source == QStringLiteral("pacman")) m_alpm.upgradeSystem(done);
+    else if (source == QStringLiteral("aur")) m_aur.upgradeAll(done);
+    else if (source == QStringLiteral("flatpak")) {
+        m_shellRunner.runInteractive(QStringLiteral("Review Flatpak update"), QStringLiteral("flatpak"),
+            {QStringLiteral("update"), target}, done);
+    } else if (source == QStringLiteral("firmware") && !target.isEmpty() && !target.startsWith(QLatin1Char('-'))) {
+        m_firmware.updateFirmware(target, done);
+    }
+}
+
+void AppController::installLocalFile(const QString &fileUrlOrPath) {
+    const QUrl url(fileUrlOrPath);
+    const QString localPath = url.isLocalFile() ? url.toLocalFile() : fileUrlOrPath;
+    const QString lower = localPath.toLower();
+
+    if (lower.endsWith(QStringLiteral(".pkg.tar.zst")) ||
+        lower.endsWith(QStringLiteral(".pkg.tar.xz")) ||
+        lower.endsWith(QStringLiteral(".pkg.tar.gz"))) {
+        m_alpm.installLocalPackage(localPath, [this](bool ok) {
+            if (ok) refreshInstalled();
+        });
+    } else if (lower.endsWith(QStringLiteral(".appimage"))) {
+        QString err;
+        const bool ok = m_appImage.installAppImage(localPath, &err);
+        if (!ok) m_errorLogModel.addLog(QStringLiteral("Local Installer"), err);
+        emit toastRequested(ok ? QStringLiteral("AppImage installed to ~/Applications") : err, !ok);
+        if (ok) refreshInstalled();
+    } else if (lower.endsWith(QStringLiteral(".plasmoid"))) {
+        m_kdeWidgets.installWidgetArchive(localPath, [this](bool ok) {
+            if (ok) refreshWidgets();
+        });
+    } else if (lower.endsWith(QStringLiteral(".tar.gz")) ||
+               lower.endsWith(QStringLiteral(".tar.xz")) ||
+               lower.endsWith(QStringLiteral(".tar.zst")) ||
+               lower.endsWith(QStringLiteral(".tgz"))) {
+        m_tarball.installTarball(localPath, [this](bool ok) { if (ok) refreshInstalled(); });
+    } else {
+        emit toastRequested(QStringLiteral("Unsupported file format"), true);
+    }
+}
+
+void AppController::removeWidget(const QString &pluginId) {
+    m_kdeWidgets.removeWidget(pluginId, [this](bool ok) {
+        if (ok) refreshWidgets();
+    });
+}
+
+void AppController::runMaintenanceTask(const QString &taskId) {
+    m_maintenance.runTask(taskId, [this](bool) {
+        refreshHealth();
+    });
+}
+
+void AppController::fetchArchNews() {
+    QNetworkRequest req(QUrl(QStringLiteral("https://archlinux.org/feeds/news/")));
+    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("ArchDeck/2.0"));
+    QNetworkReply *reply = m_network.get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            return;
+        }
+        QVariantList items;
+        QXmlStreamReader xml(reply->readAll());
+        bool inItem = false;
+        QString title, link, pubDate;
+        while (!xml.atEnd()) {
+            xml.readNext();
+            if (xml.isStartElement()) {
+                if (xml.name() == QLatin1String("item")) {
+                    inItem = true;
+                    title.clear();
+                    link.clear();
+                    pubDate.clear();
+                } else if (inItem) {
+                    if (xml.name() == QLatin1String("title")) title = xml.readElementText();
+                    else if (xml.name() == QLatin1String("link")) link = xml.readElementText();
+                    else if (xml.name() == QLatin1String("pubDate")) pubDate = xml.readElementText();
+                }
+            } else if (xml.isEndElement() && xml.name() == QLatin1String("item") && inItem) {
+                items.append(QVariantMap{
+                    {QStringLiteral("title"), title},
+                    {QStringLiteral("link"), link},
+                    {QStringLiteral("pubDate"), pubDate}
+                });
+                inItem = false;
+                if (items.size() >= 5) break;
+            }
+        }
+        m_archNews = items;
+        emit archNewsChanged();
+    });
+}
+
+QVariantMap AppController::getPackageDetails(const QString &pkgId, const QString &source) const {
+    QVariantMap details;
+    if (source == QStringLiteral("pacman") || source == QStringLiteral("foreign")) {
+        details.insert(QStringLiteral("dependsOn"), m_alpm.dependsOn(pkgId));
+        details.insert(QStringLiteral("requiredBy"), m_alpm.requiredBy(pkgId));
+        details.insert(QStringLiteral("installedFiles"), m_alpm.installedFiles(pkgId));
+    } else if (source == QStringLiteral("aur")) {
+        details.insert(QStringLiteral("requiredBy"), m_alpm.requiredBy(pkgId));
+        details.insert(QStringLiteral("pkgbuild"), m_aur.fetchPkgbuild(pkgId));
+    }
+    return details;
+}
+
+void AppController::openPacnewDiff(const QString &pacnewPath) {
+    QString origPath = pacnewPath;
+    if (origPath.endsWith(QStringLiteral(".pacnew"))) {
+        origPath.chop(7);
+    } else if (origPath.endsWith(QStringLiteral(".pacsave"))) {
+        origPath.chop(8);
+    }
+
+    if (ShellRunner::commandExists(QStringLiteral("kdiff3"))) {
+        QProcess::startDetached(QStringLiteral("kdiff3"), {origPath, pacnewPath});
+    } else if (ShellRunner::commandExists(QStringLiteral("meld"))) {
+        QProcess::startDetached(QStringLiteral("meld"), {origPath, pacnewPath});
+    } else if (ShellRunner::commandExists(QStringLiteral("kate"))) {
+        QProcess::startDetached(QStringLiteral("kate"), {origPath, pacnewPath});
+    } else {
+        emit toastRequested(QStringLiteral("Install kdiff3, meld, or kate to merge %1").arg(pacnewPath), true);
+    }
+}
+
+} // namespace ArchDeck

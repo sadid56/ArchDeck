@@ -1,52 +1,86 @@
-<div align="center">
-  <img src="assets/icon/archdeck_icon.png" alt="ArchDeck Logo" width="84" height="84" />
-  <h1>ArchDeck</h1>
-  <p>All-in-One Package &amp; System Manager for Arch Linux</p>
-</div>
+# ArchDeck
+
+**All-in-one Unified Package & Application Manager for Arch Linux / KDE Plasma** — built with **Qt 6, Kirigami, C++20, KDE Frameworks 6, and `libalpm`**.
+
+> Looking for the previous Flutter codebase? It is preserved on the `legacy-flutter` branch.
 
 ---
 
-## Supported Formats
-
-- **Pacman** — Official Arch repositories (`pacman -S`, full `pacman -Syu` via Polkit)
-- **AUR** — AUR RPC v5 search & non-root builds via `paru` or `yay` (with conflict guard)
-- **Chaotic-AUR** — Pre-built AUR binary repository with 1-click setup
-- **Flatpak** — User-scoped (`--user`) Flathub apps
-- **Snap** — Snapcraft packages (with automatic `--classic` support)
-- **AppImage** — Drag-and-drop integration, icon extraction, `.desktop` generation, and GitHub updates
-- **Tarballs** — `.tar.gz`, `.tar.xz`, `.tar.zst`, `.tar.bz2` extraction with smart binary/icon detection and `.desktop` launchers
-- **KDE Plasma Widgets** — Dedicated DE-aware **Widgets** tab (shown only on KDE Plasma) for KDE Store search, install, update, and removal
-
 ## Features
 
-- **Explore & Installed:** Unified search, dynamic source dropdown (auto-hides uninstalled backends), and bulk uninstall
-- **Updates Center:** Unified updates across Pacman, Chaotic-AUR, AUR, Flatpak, Snap, and AppImages
-- **Maintenance & Health:** Pacman `db.lck` lock indicator, `.pacnew` diff & merge, running kernel/reboot check, disk usage, systemd/journal/DB/`arch-audit` checks, orphan & cache cleanup, Bangladesh/Global mirror latency test & `reflector` refresh, and last 4 Arch Linux News
-- **Error Logs:** Live `journalctl` system & kernel error viewer with `Important` / `Review` / `Ignorable` severity badges, failed `systemd` service logs, and 1-click service restart
-- **System & Firmware:** LVFS firmware updates (`fwupdmgr`), System Tray, background update checks & notifications, and XDG Autostart
-- **Live Console & Material 3:** Collapsible real-time console drawer, Dark/Light/Auto modes, dynamic accent colors, and `Noto Sans` typography
+### Unified Package Management
+- **Explore & Search:** Search across **Pacman** (direct `libalpm` sync DB), **AUR** (`yay` / `paru`), **Flatpak**, and **Snap** from one place with source filters.
+- **Installed Manager:** View and filter installed Pacman, Flatpak, Snap, and AppImage packages with version and size details.
+- **Dependency-Aware Removal:** Automatically checks `libalpm` reverse dependencies (`requiredBy`) before removing a Pacman/AUR package and warns if other packages depend on it.
+- **Package Details Sheet:** Click any package card to inspect **Dependencies**, **Required By**, **Installed Files**, upstream URL, and **AUR `PKGBUILD`** preview.
 
-## Getting Started (Arch Linux)
+### Updates & Arch News
+- **Unified Updates:** Check and upgrade pending updates across **Pacman**, **AUR**, **Flatpak**, and **Firmware** (`fwupdmgr` / LVFS).
+- **Arch News Alert:** Fetches the latest feed from `archlinux.org/feeds/news/` and displays an inline banner on the Updates page before you run a system upgrade.
 
-Install the Linux desktop build dependencies:
+### Local Package Installer & KDE Widgets
+- **Drag-and-Drop / File Browser Installer:**
+  - **`.pkg.tar.zst` / `.pkg.tar.xz` / `.pkg.tar.gz`:** Installs directly via `pacman -U` (authenticated with Polkit).
+  - **`.AppImage`:** Copies to `~/Applications`, marks executable, and creates a `.desktop` launcher entry.
+  - **`.plasmoid`:** Installs KDE Plasma widgets via `kpackagetool6`.
+  - **`.tar.gz` / `.tar.xz` / `.tar.zst` / `.tgz`:** Extracts archives into `~/.local/opt/`.
+- **KDE Plasma Widgets Manager:** Lists installed Plasma Applets via `KPackage` and lets you install or remove `.plasmoid` widgets.
+
+### System Maintenance & Security
+- **System Health Summary:** Displays orphan package count, `/var/cache/pacman/pkg` size, failed `systemd` units, `/var/lib/pacman/db.lck` status, and pending `.pacnew`/`.pacsave` files.
+- **One-Click Maintenance (Polkit / `KAuth`):**
+  - Clean package cache (`paccache -rk2`)
+  - Remove orphan packages (`pacman -Qtdq` → `pacman -Rns`)
+  - Refresh Pacman keyring (`pacman-key --refresh-keys`)
+  - Unlock stale Pacman DB lock (`db.lck`)
+  - **Mirrorlist Optimizer:** Rank the 10 fastest HTTPS mirrors using `reflector`
+  - **`.pacnew` / `.pacsave` Merge:** Lists pending config files in `/etc` and launches `kdiff3`, `meld`, or `kate` to diff/merge them
+- **Security Audit:** Checks firewall status (`firewalld` / `ufw`) and scans for vulnerable packages with `arch-audit`.
+
+### Native KDE Plasma Experience
+- **100% Native Look & Live Theming:** Built with Kirigami + `org.kde.desktop` (`qqc2-desktop-style`), automatically following Breeze Light/Dark, accent colors, fonts, icons, and Wayland scaling in real time.
+- **KWin Blur:** Translucent window & sidebar background with `KWindowEffects::enableBlurBehind`.
+- **Native Polkit (`KAuth`) Escalation:** Privileged `pacman` and maintenance tasks prompt via the native KDE authentication dialog—no terminal `sudo` required.
+- **Live Console Drawer & Error Logs:** Expandable bottom console streaming real-time command output (with Cancel/Clear), plus a dedicated Error Logs page for failed tasks.
+- **KDE System Tray (`KStatusNotifierItem`):** Minimize to tray and restore anytime.
+
+---
+
+## Building on Arch Linux
+
+### Required Dependencies
 
 ```bash
-sudo pacman -S --needed clang cmake ninja pkgconf gtk3 libayatana-appindicator
+sudo pacman -S --needed \
+  base-devel cmake extra-cmake-modules pkgconf \
+  qt6-base qt6-declarative qt6-svg \
+  kirigami kcoreaddons ki18n kpackage kauth kstatusnotifieritem kwindowsystem qqc2-desktop-style \ polkit-kde-agent
 ```
 
-Generate the Linux runner (first time only) and launch the native desktop app:
+### Optional Dependencies
+
+- `yay` or `paru` — AUR search, install, update, and `PKGBUILD` preview
+- `flatpak` — Flatpak app support
+- `snapd` — Snap package support
+- `fwupd` — LVFS firmware updates
+- `pacman-contrib` — `paccache` cache cleanup
+- `reflector` — Fastest mirrorlist ranking
+- `arch-audit` — CVE vulnerability scanning
+- `kdiff3`, `meld`, or `kate` — `.pacnew` / `.pacsave` config diffing
+
+### Build & Install (CMake)
 
 ```bash
-flutter create --platforms=linux .
-flutter pub get
-flutter run -d linux
+cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+cmake --build build -j"$(nproc)"
+sudo cmake --install build
 ```
 
-### Build & Test
+### Build & Install (Arch `PKGBUILD`)
 
 ```bash
-flutter build linux --release
-# Binary: build/linux/x64/release/bundle/archdeck
-
-flutter test
+cd packaging/arch
+makepkg -si
 ```
+
+---
