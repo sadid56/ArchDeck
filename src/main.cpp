@@ -13,6 +13,7 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QTimer>
+#include <QUrl>
 #include <QWindow>
 
 int main(int argc, char *argv[]) {
@@ -45,9 +46,13 @@ int main(int argc, char *argv[]) {
     QQmlApplicationEngine engine;
     KLocalization::setupLocalizedContext(&engine);
     engine.rootContext()->setContextProperty(QStringLiteral("appController"), &controller);
-    engine.loadFromModule("org.archdeck", "Main");
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/org/archdeck/src/qml/Main.qml")));
+    if (engine.rootObjects().isEmpty()) {
+        engine.loadFromModule("org.archdeck", "Main");
+    }
 
     if (engine.rootObjects().isEmpty()) {
+        qCritical("ArchDeck: failed to load QML root object.");
         return -1;
     }
 
