@@ -1,0 +1,99 @@
+name: Release ArchDeck (Arch Linux)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Version bump type'
+        required: false
+        default: 'patch'
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Update system and install build dependencies
+        run: |
+          pacman -Syu --noconfirm \
+            base-devel cmake extra-cmake-modules git pkgconf \
+            qt6-base qt6-declarative qt6-svg \
+            kirigami kcoreaddons ki18n kpackage kauth kstatusnotifieritem kwindowsystem qqc2-desktop-style \
+            pacman qtermwidget pacman-contrib
+
+      - name: Checkout repository with full tag history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect previous tag and compute next version
+        id: version
+        run: |
+          git fetch --tags --force
+          LAST_TAG=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)
+          BUMP="${{ github.event.inputs.bump || 'patch' }}"
+
+          if [ -z "$LAST_TAG" ]; then
+            NEW_VER="2.0.0"
+          else
+            CLEAN_VER="${LAST_TAG#v}"
+            IFS='.' read -r MAJOR MINOR PATCH <<< "$CLEAN_VER"
+            case "$BUMP" in
+              major)
+                MAJOR=$((MAJOR + 1))
+                MINOR=0
+                PATCH=0
+                ;;
+              minor)
+                MINOR=$((MINOR + 1))
+                PATCH=0
+                ;;
+              *)
+                PATCH=$((PATCH + 1))
+                ;;
+            esac
+            NEW_VER="${MAJOR}.${MINOR}.${PATCH}"
+          fi
+
+          NEW_TAG="v${NEW_VER}"
+          echo "Previous tag: ${LAST_TAG:-none}"
+          echo "Next tag: $NEW_TAG"
+          echo "new_ver=$NEW_VER" >> "$GITHUB_OUTPUT"
+          echo "new_tag=$NEW_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Build Arch package (.pkg.tar.zst)
+        run: |
+          useradd -m builder
+          mkdir -p /tmp/pkgbuild/src
+          cp packaging/arch/PKGBUILD /tmp/pkgbuild/PKGBUILD
+          sed -i "s/^pkgver=.*/pkgver=${{ steps.version.outputs.new_ver }}/" /tmp/pkgbuild/PKGBUILD
+          cp -r . /tmp/pkgbuild/src/ArchDeck
+          chown -R builder:builder /tmp/pkgbuild
+          su -s /bin/bash builder -c "cd /tmp/pkgbuild && makepkg --noextract -f --noconfirm"
+
+          mkdir -p release-assets
+          cp /tmp/pkgbuild/*.pkg.tar.zst release-assets/
+          (cd release-assets && sha256sum *.pkg.tar.zst > SHA256SUMS.txt)
+          ls -lh release-assets/
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.new_tag }}
+          name: ArchDeck ${{ steps.version.outputs.new_tag }}
+          generate_release_notes: true
+          files: |
+            release-assets/*.pkg.tar.zst
+            release-assets/SHA256SUMS.txt

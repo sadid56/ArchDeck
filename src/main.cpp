@@ -1,7 +1,7 @@
 #include "core/AppController.h"
 
 #include <KAboutData>
-#include <KLocalizedContext>
+#include <KLocalizedQmlContext>
 #include <KLocalizedString>
 #include <KStatusNotifierItem>
 #include <KWindowEffects>
@@ -43,7 +43,7 @@ int main(int argc, char *argv[]) {
     QObject::connect(controller.shellRunner(), &ArchDeck::ShellRunner::runningChanged, &app, updateExitBehavior);
 
     QQmlApplicationEngine engine;
-    engine.rootContext()->setContextObject(new KLocalizedContext(&engine));
+    KLocalization::setupLocalizedContext(&engine);
     engine.rootContext()->setContextProperty(QStringLiteral("appController"), &controller);
     engine.loadFromModule("org.archdeck", "Main");
 

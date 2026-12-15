@@ -1,5 +1,5 @@
 #include "core/AppController.h"
-#include <KLocalizedContext>
+#include <KLocalizedQmlContext>
 #include <QApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -18,7 +18,7 @@ int main(int argc, char **argv) {
     QQuickStyle::setStyle(QStringLiteral("org.kde.desktop"));
     ArchDeck::AppController controller;
     QQmlApplicationEngine engine;
-    engine.rootContext()->setContextObject(new KLocalizedContext(&engine));
+    KLocalization::setupLocalizedContext(&engine);
     engine.rootContext()->setContextProperty(QStringLiteral("appController"), &controller);
     bool failed = false;
     QObject::connect(&engine, &QQmlEngine::warnings, &app, [&](const QList<QQmlError> &warnings) {
