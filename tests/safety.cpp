@@ -1,6 +1,7 @@
 #include "services/AppImageService.h"
 #include "services/TarballService.h"
-#include <QCoreApplication>
+#include <QApplication>
+#include <QDialog>
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
@@ -26,7 +27,8 @@ int main(int argc, char **argv) {
     CHECK(temp.isValid());
     qputenv("HOME", temp.path().toUtf8());
     qputenv("XDG_DATA_HOME", temp.filePath(QStringLiteral("data")).toUtf8());
-    QCoreApplication app(argc, argv);
+    QApplication app(argc, argv);
+    app.setQuitOnLastWindowClosed(false);
     AppImageService images;
     QString error;
     const QString source = temp.filePath(QStringLiteral("Editor.AppImage"));
@@ -59,6 +61,22 @@ int main(int argc, char **argv) {
     });
     if (completions == 0) loop.exec();
     CHECK(completions == 1 && !succeeded && !runner.isRunning());
+
+    for (const auto &program : {QStringLiteral("/bin/false"), QStringLiteral("/bin/true")}) {
+        int callbacks = 0;
+        runner.runInteractive("Interactive test", program, {}, [&](bool ok) {
+            ++callbacks;
+            succeeded = ok;
+            loop.quit();
+        });
+        timeout.start(8000);
+        if (callbacks == 0) loop.exec();
+        CHECK(callbacks == 1 && succeeded == (program == QStringLiteral("/bin/true")));
+        CHECK(!runner.isRunning());
+        for (auto *widget : QApplication::topLevelWidgets())
+            if (auto *dialog = qobject_cast<QDialog *>(widget)) dialog->close();
+        app.processEvents();
+    }
 
     const QString archive = temp.filePath(QStringLiteral("tools.tgz"));
     CHECK(ShellRunner::runSync("bsdtar", {"-czf", archive, "-C", temp.path(), "Editor.AppImage"}).success());

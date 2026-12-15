@@ -53,9 +53,12 @@ Kirigami.ApplicationWindow {
         detailsSheet.open()
     }
 
-    function switchPage(index, pageUrl) {
+    function switchPage(index) {
+        const pages = [explorePageComponent, installedPageComponent, updatesPageComponent, localInstallerPageComponent,
+                       widgetsPageComponent, maintenancePageComponent, securityPageComponent, errorLogsPageComponent,
+                       settingsPageComponent, systemPageComponent]
         currentPageIndex = index
-        pageStack.replace(pageUrl)
+        pageStack.replace(pages[index])
     }
 
     Connections {
@@ -125,61 +128,61 @@ Kirigami.ApplicationWindow {
                 text: i18n("System")
                 icon.name: "preferences-system"
                 checked: root.currentPageIndex === 9
-                onTriggered: root.switchPage(9, systemPageComponent)
+                onTriggered: root.switchPage(9)
             },
             Kirigami.Action {
                 text: i18n("Explore")
                 icon.name: "system-search"
                 checked: root.currentPageIndex === 0
-                onTriggered: root.switchPage(0, explorePageComponent)
+                onTriggered: root.switchPage(0)
             },
             Kirigami.Action {
                 text: i18n("Installed")
                 icon.name: "package-x-generic"
                 checked: root.currentPageIndex === 1
-                onTriggered: root.switchPage(1, installedPageComponent)
+                onTriggered: root.switchPage(1)
             },
             Kirigami.Action {
                 text: i18n("Updates")
                 icon.name: "system-software-update"
                 checked: root.currentPageIndex === 2
-                onTriggered: root.switchPage(2, updatesPageComponent)
+                onTriggered: root.switchPage(2)
             },
             Kirigami.Action {
                 text: i18n("Local Installer")
                 icon.name: "document-open"
                 checked: root.currentPageIndex === 3
-                onTriggered: root.switchPage(3, localInstallerPageComponent)
+                onTriggered: root.switchPage(3)
             },
             Kirigami.Action {
                 text: i18n("KDE Widgets")
                 icon.name: "plasma"
                 checked: root.currentPageIndex === 4
-                onTriggered: root.switchPage(4, widgetsPageComponent)
+                onTriggered: root.switchPage(4)
             },
             Kirigami.Action {
                 text: i18n("Maintenance")
                 icon.name: "tools-wizard"
                 checked: root.currentPageIndex === 5
-                onTriggered: root.switchPage(5, maintenancePageComponent)
+                onTriggered: root.switchPage(5)
             },
             Kirigami.Action {
                 text: i18n("Security")
                 icon.name: "security-high"
                 checked: root.currentPageIndex === 6
-                onTriggered: root.switchPage(6, securityPageComponent)
+                onTriggered: root.switchPage(6)
             },
             Kirigami.Action {
                 text: i18n("Activity History")
                 icon.name: "dialog-warning"
                 checked: root.currentPageIndex === 7
-                onTriggered: root.switchPage(7, errorLogsPageComponent)
+                onTriggered: root.switchPage(7)
             },
             Kirigami.Action {
                 text: i18n("Settings")
                 icon.name: "configure"
                 checked: root.currentPageIndex === 8
-                onTriggered: root.switchPage(8, settingsPageComponent)
+                onTriggered: root.switchPage(8)
             }
         ]
     }

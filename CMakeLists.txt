@@ -16,6 +16,12 @@ include(KDECompilerSettings NO_POLICY_SCOPE)
 include(ECMSetupVersion)
 include(FeatureSummary)
 
+remove_definitions(
+    -DQT_NO_KEYWORDS
+    -DQT_NO_CAST_FROM_ASCII
+    -DQT_NO_CAST_TO_ASCII
+)
+
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(TERMINAL REQUIRED IMPORTED_TARGET qtermwidget6)
 pkg_check_modules(ALPM REQUIRED IMPORTED_TARGET libalpm)
@@ -43,8 +49,8 @@ find_package(KF6 REQUIRED COMPONENTS
     WindowSystem
 )
 
-qt_add_executable(archdeck
-    src/main.cpp
+qt_add_executable(archdeck src/main.cpp)
+add_library(archdeck-core STATIC
     src/core/PackageItem.h
     src/core/PackageItem.cpp
     src/core/PackageListModel.h
@@ -103,11 +109,12 @@ qt_add_qml_module(archdeck
         src/qml/pages/SettingsPage.qml
 )
 
-target_include_directories(archdeck PRIVATE
+target_include_directories(archdeck-core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
-target_link_libraries(archdeck PRIVATE
+target_link_libraries(archdeck PRIVATE archdeck-core)
+target_link_libraries(archdeck-core PUBLIC
     Qt6::Core
     Qt6::Gui
     Qt6::Widgets
@@ -153,9 +160,11 @@ feature_summary(WHAT ALL FATAL_ON_MISSING_REQUIRED_PACKAGES)
 
 include(CTest)
 if(BUILD_TESTING)
-    add_executable(archdeck-safety-test tests/safety.cpp src/core/ShellRunner.cpp
-        src/core/PackageItem.cpp src/services/AppImageService.cpp src/services/TarballService.cpp)
-    target_include_directories(archdeck-safety-test PRIVATE src)
-    target_link_libraries(archdeck-safety-test PRIVATE Qt6::Widgets PkgConfig::TERMINAL KF6::AuthCore)
+    add_executable(archdeck-safety-test tests/safety.cpp)
+    target_link_libraries(archdeck-safety-test PRIVATE archdeck-core)
     add_test(NAME safety COMMAND archdeck-safety-test)
+    add_executable(archdeck-pages-test tests/pages.cpp)
+    target_link_libraries(archdeck-pages-test PRIVATE archdeck-core)
+    add_test(NAME pages COMMAND archdeck-pages-test ${CMAKE_CURRENT_SOURCE_DIR}/src/qml/Main.qml)
+    set_tests_properties(safety pages PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 endif()
