@@ -24,7 +24,10 @@ Kirigami.ScrollablePage {
             Kirigami.Action {
                 text: i18n("Read News")
                 icon.name: "internet-web-browser"
-                onTriggered: Qt.openUrlExternally(appController.archNews[0].link)
+                onTriggered: {
+                    appController.settings.markNewsAsRead(appController.archNews[0].link)
+                    Qt.openUrlExternally(appController.archNews[0].link)
+                }
             }
         ]
     }

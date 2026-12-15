@@ -1,4 +1,8 @@
 #include "SettingsManager.h"
+#include <QDir>
+#include <QFile>
+#include <QStandardPaths>
+#include <QTextStream>
 
 namespace ArchDeck {
 
@@ -50,6 +54,63 @@ bool SettingsManager::autoCheckUpdates() const {
 void SettingsManager::setAutoCheckUpdates(bool enabled) {
     if (autoCheckUpdates() == enabled) return;
     QSettings(QStringLiteral("ArchDeck"), QStringLiteral("ArchDeck")).setValue(QStringLiteral("autoCheckUpdates"), enabled);
+    emit settingsChanged();
+}
+
+int SettingsManager::updateIntervalHours() const {
+    return QSettings(QStringLiteral("ArchDeck"), QStringLiteral("ArchDeck")).value(QStringLiteral("updateIntervalHours"), 6).toInt();
+}
+
+void SettingsManager::setUpdateIntervalHours(int hours) {
+    if (updateIntervalHours() == hours) return;
+    QSettings(QStringLiteral("ArchDeck"), QStringLiteral("ArchDeck")).setValue(QStringLiteral("updateIntervalHours"), hours);
+    emit settingsChanged();
+}
+
+namespace {
+QString autostartDesktopPath() {
+    return QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/autostart/archdeck.desktop");
+}
+} // namespace
+
+bool SettingsManager::autoStartInTray() const {
+    return QFile::exists(autostartDesktopPath());
+}
+
+void SettingsManager::setAutoStartInTray(bool enabled) {
+    const QString path = autostartDesktopPath();
+    if (enabled == QFile::exists(path)) return;
+
+    if (enabled) {
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        QFile file(path);
+        if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+            QTextStream out(&file);
+            out << "[Desktop Entry]\n"
+                << "Type=Application\n"
+                << "Name=ArchDeck\n"
+                << "Comment=Unified Package & Application Manager for Arch Linux / KDE Plasma\n"
+                << "Exec=archdeck --tray\n"
+                << "Icon=archdeck\n"
+                << "Terminal=false\n"
+                << "X-KDE-autostart-after=panel\n";
+        }
+    } else {
+        QFile::remove(path);
+    }
+    emit settingsChanged();
+}
+
+QString SettingsManager::lastReadNewsLink() const {
+    return QSettings(QStringLiteral("ArchDeck"), QStringLiteral("ArchDeck"))
+        .value(QStringLiteral("lastReadNewsLink"))
+        .toString();
+}
+
+void SettingsManager::markNewsAsRead(const QString &link) {
+    if (link.isEmpty() || lastReadNewsLink() == link) return;
+    QSettings(QStringLiteral("ArchDeck"), QStringLiteral("ArchDeck"))
+        .setValue(QStringLiteral("lastReadNewsLink"), link);
     emit settingsChanged();
 }
 

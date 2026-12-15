@@ -30,6 +30,12 @@ Kirigami.ScrollablePage {
         }
 
         Controls.CheckBox {
+            text: i18n("Start silently in tray on login")
+            checked: appController.settings.autoStartInTray
+            onToggled: appController.settings.autoStartInTray = checked
+        }
+
+        Controls.CheckBox {
             Kirigami.FormData.label: i18n("Package Sources:")
             text: i18n("Enable Flatpak integration")
             checked: appController.settings.enableFlatpak
@@ -41,6 +47,21 @@ Kirigami.ScrollablePage {
             text: i18n("Automatically check for updates on launch")
             checked: appController.settings.autoCheckUpdates
             onToggled: appController.settings.autoCheckUpdates = checked
+        }
+
+        Controls.ComboBox {
+            Kirigami.FormData.label: i18n("Background Check Interval:")
+            property var hourValues: [0, 1, 3, 6, 12, 24]
+            model: [
+                i18n("Off"),
+                i18n("Every 1 hour"),
+                i18n("Every 3 hours"),
+                i18n("Every 6 hours"),
+                i18n("Every 12 hours"),
+                i18n("Every 24 hours")
+            ]
+            currentIndex: Math.max(0, hourValues.indexOf(appController.settings.updateIntervalHours))
+            onActivated: appController.settings.updateIntervalHours = hourValues[currentIndex]
         }
 
         Kirigami.Separator {

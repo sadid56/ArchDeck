@@ -7,8 +7,10 @@
 #include <KWindowEffects>
 #include <QAction>
 #include <QApplication>
+#include <QDesktopServices>
 #include <QIcon>
 #include <QMenu>
+#include <QMetaObject>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
@@ -19,7 +21,8 @@
 
 int main(int argc, char *argv[]) {
     QApplication app(argc, argv);
-    
+    const bool startInTray = app.arguments().contains(QStringLiteral("--tray"))
+                          || app.arguments().contains(QStringLiteral("--minimized"));
 
     KLocalizedString::setApplicationDomain("archdeck");
     KAboutData aboutData(
@@ -39,13 +42,16 @@ int main(int argc, char *argv[]) {
 
     ArchDeck::AppController controller;
 
-    auto updateExitBehavior = [&]() { app.setQuitOnLastWindowClosed(!controller.settings()->minimizeToTray() && !controller.shellRunner()->isRunning()); };
+    auto updateExitBehavior = [&]() {
+        app.setQuitOnLastWindowClosed(!controller.settings()->minimizeToTray() && !controller.shellRunner()->isRunning());
+    };
     updateExitBehavior();
     QObject::connect(controller.settings(), &ArchDeck::SettingsManager::settingsChanged, &app, updateExitBehavior);
     QObject::connect(controller.shellRunner(), &ArchDeck::ShellRunner::runningChanged, &app, updateExitBehavior);
 
     QQmlApplicationEngine engine;
     KLocalization::setupLocalizedContext(&engine);
+    engine.rootContext()->setContextProperty(QStringLiteral("startInTray"), startInTray);
     engine.rootContext()->setContextProperty(QStringLiteral("appController"), &controller);
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/org/archdeck/src/qml/Main.qml")));
     if (engine.rootObjects().isEmpty()) {
@@ -59,7 +65,9 @@ int main(int argc, char *argv[]) {
 
     auto *mainWindow = qobject_cast<QWindow *>(engine.rootObjects().first());
     if (mainWindow) {
-        KWindowEffects::enableBlurBehind(mainWindow, true);
+        if (!startInTray) {
+            KWindowEffects::enableBlurBehind(mainWindow, true);
+        }
         QObject::connect(mainWindow, &QWindow::visibleChanged, &engine, [mainWindow, &engine](bool visible) {
             if (visible) {
                 KWindowEffects::enableBlurBehind(mainWindow, true);
@@ -76,28 +84,60 @@ int main(int argc, char *argv[]) {
     tray->setStatus(KStatusNotifierItem::Active);
     tray->setStandardActionsEnabled(false);
     tray->setToolTipTitle(QStringLiteral("ArchDeck"));
-    tray->setToolTipSubTitle(QStringLiteral("Unified Arch Linux Package Manager"));
+    tray->setToolTipSubTitle(i18n("Up to date • Arch Linux"));
 
     auto *trayMenu = new QMenu();
-    auto *toggleAction = trayMenu->addAction(QIcon::fromTheme(QStringLiteral("archdeck")), i18n("Show / Hide ArchDeck"));
-    auto *checkUpdatesAction = trayMenu->addAction(QIcon::fromTheme(QStringLiteral("system-software-update")), i18n("Check for Updates"));
+    QObject::connect(&app, &QApplication::aboutToQuit, trayMenu, &QObject::deleteLater);
+
+    auto *statusAction = trayMenu->addAction(QIcon::fromTheme(QStringLiteral("archdeck")), i18n("ArchDeck • Up to date"));
+    statusAction->setEnabled(false);
     trayMenu->addSeparator();
+
+    auto *toggleAction = trayMenu->addAction(QIcon::fromTheme(QStringLiteral("window-restore")), i18n("Show / Hide ArchDeck"));
+    auto *updatesAction = trayMenu->addAction(QIcon::fromTheme(QStringLiteral("system-software-update")), i18n("View Updates"));
+    auto *checkNowAction = trayMenu->addAction(QIcon::fromTheme(QStringLiteral("view-refresh")), i18n("Check Updates & Arch News"));
+    trayMenu->addSeparator();
+
+    auto *newsAction = trayMenu->addAction(QIcon::fromTheme(QStringLiteral("news-subscribe")), i18n("Latest Arch News"));
+    newsAction->setVisible(false);
+    QString latestNewsLink;
+    trayMenu->addSeparator();
+
     auto *quitAction = trayMenu->addAction(QIcon::fromTheme(QStringLiteral("application-exit")), i18n("Quit"));
 
-    auto toggleWindow = [mainWindow]() {
+    auto showWindow = [mainWindow]() {
+        if (!mainWindow) return;
+        mainWindow->show();
+        mainWindow->raise();
+        mainWindow->requestActivate();
+    };
+
+    auto toggleWindow = [mainWindow, showWindow]() {
         if (!mainWindow) return;
         if (mainWindow->isVisible()) {
             mainWindow->hide();
         } else {
-            mainWindow->show();
-            mainWindow->raise();
-            mainWindow->requestActivate();
+            showWindow();
         }
     };
 
     QObject::connect(toggleAction, &QAction::triggered, mainWindow, toggleWindow);
-    QObject::connect(checkUpdatesAction, &QAction::triggered, &controller, [&controller]() {
+    QObject::connect(updatesAction, &QAction::triggered, mainWindow, [mainWindow, showWindow]() {
+        showWindow();
+        if (mainWindow) {
+            QMetaObject::invokeMethod(mainWindow, "openUpdatesPage");
+        }
+    });
+    QObject::connect(checkNowAction, &QAction::triggered, &controller, [&controller]() {
         controller.checkUpdates();
+        controller.fetchArchNews();
+    });
+    QObject::connect(newsAction, &QAction::triggered, &app, [newsAction, &controller, &latestNewsLink]() {
+        if (!latestNewsLink.isEmpty()) {
+            QDesktopServices::openUrl(QUrl(latestNewsLink));
+            controller.settings()->markNewsAsRead(latestNewsLink);
+            newsAction->setVisible(false);
+        }
     });
     QObject::connect(quitAction, &QAction::triggered, &app, &QApplication::quit);
     QObject::connect(controller.shellRunner(), &ArchDeck::ShellRunner::runningChanged, quitAction, [quitAction, &controller]() {
@@ -109,8 +149,76 @@ int main(int argc, char *argv[]) {
         toggleWindow();
     });
 
+    int lastNotifiedCount = 0;
+    QObject::connect(controller.updatesModel(), &ArchDeck::PackageListModel::countChanged, tray,
+                     [tray, statusAction, updatesAction, &controller, &lastNotifiedCount]() {
+        const int count = controller.updatesModel()->count();
+        if (count > 0) {
+            tray->setStatus(KStatusNotifierItem::NeedsAttention);
+            tray->setToolTipSubTitle(i18n("%1 update(s) available", count));
+            statusAction->setText(i18n("ArchDeck • %1 update(s) available", count));
+            updatesAction->setText(i18n("View Updates (%1)", count));
+            if (count != lastNotifiedCount) {
+                lastNotifiedCount = count;
+                tray->showMessage(
+                    i18n("ArchDeck Updates Available"),
+                    i18n("%1 package or firmware update(s) ready.", count),
+                    QStringLiteral("system-software-update"),
+                    6000
+                );
+            }
+        } else {
+            lastNotifiedCount = 0;
+            tray->setStatus(KStatusNotifierItem::Active);
+            tray->setToolTipSubTitle(i18n("Up to date • Arch Linux"));
+            statusAction->setText(i18n("ArchDeck • Up to date"));
+            updatesAction->setText(i18n("View Updates"));
+        }
+    });
+
+    auto refreshNewsTray = [newsAction, &controller, &latestNewsLink]() {
+        const auto news = controller.archNews();
+        if (news.isEmpty()) {
+            newsAction->setVisible(false);
+            return;
+        }
+        const auto first = news.first().toMap();
+        QString title = first.value(QStringLiteral("title")).toString();
+        latestNewsLink = first.value(QStringLiteral("link")).toString();
+        if (latestNewsLink.isEmpty() || latestNewsLink == controller.settings()->lastReadNewsLink()) {
+            newsAction->setVisible(false);
+            return;
+        }
+        if (title.size() > 48) {
+            title = title.left(45) + QStringLiteral("...");
+        }
+        newsAction->setText(i18n("News: %1", title));
+        newsAction->setVisible(true);
+    };
+    QObject::connect(&controller, &ArchDeck::AppController::archNewsChanged, tray, refreshNewsTray);
+    QObject::connect(controller.settings(), &ArchDeck::SettingsManager::settingsChanged, tray, refreshNewsTray);
+
+    auto *scheduler = new QTimer(&app);
+    auto configureScheduler = [scheduler, &controller]() {
+        const int hours = controller.settings()->updateIntervalHours();
+        if (hours <= 0) {
+            scheduler->stop();
+        } else {
+            scheduler->start(hours * 3600 * 1000);
+        }
+    };
+    QObject::connect(scheduler, &QTimer::timeout, &controller, [&controller]() {
+        controller.checkUpdates();
+        controller.fetchArchNews();
+    });
+    QObject::connect(controller.settings(), &ArchDeck::SettingsManager::settingsChanged, scheduler, configureScheduler);
+    configureScheduler();
+
     if (controller.settings()->autoCheckUpdates()) {
-        QTimer::singleShot(1500, &controller, &ArchDeck::AppController::checkUpdates);
+        QTimer::singleShot(1500, &controller, [&controller]() {
+            controller.checkUpdates();
+            controller.fetchArchNews();
+        });
     }
 
     return app.exec();

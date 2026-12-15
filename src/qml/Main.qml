@@ -12,7 +12,7 @@ Kirigami.ApplicationWindow {
     height: 760
     minimumWidth: 880
     minimumHeight: 580
-    visible: true
+    visible: !(typeof startInTray !== "undefined" && startInTray)
     color: "transparent"
 
     background: Rectangle {
@@ -62,6 +62,10 @@ Kirigami.ApplicationWindow {
         currentPageIndex = index
         pageStack.clear()
         pageStack.push(pages[index])
+    }
+
+    function openUpdatesPage() {
+        switchPage(2)
     }
 
     Connections {

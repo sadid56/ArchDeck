@@ -12,6 +12,8 @@ class SettingsManager : public QObject {
     Q_PROPERTY(bool identifyAur READ identifyAur WRITE setIdentifyAur NOTIFY settingsChanged)
     Q_PROPERTY(bool enableFlatpak READ enableFlatpak WRITE setEnableFlatpak NOTIFY settingsChanged)
     Q_PROPERTY(bool autoCheckUpdates READ autoCheckUpdates WRITE setAutoCheckUpdates NOTIFY settingsChanged)
+    Q_PROPERTY(int updateIntervalHours READ updateIntervalHours WRITE setUpdateIntervalHours NOTIFY settingsChanged)
+    Q_PROPERTY(bool autoStartInTray READ autoStartInTray WRITE setAutoStartInTray NOTIFY settingsChanged)
 
 public:
     explicit SettingsManager(QObject *parent = nullptr);
@@ -30,6 +32,15 @@ public:
 
     bool autoCheckUpdates() const;
     void setAutoCheckUpdates(bool enabled);
+
+    int updateIntervalHours() const;
+    void setUpdateIntervalHours(int hours);
+
+    bool autoStartInTray() const;
+    void setAutoStartInTray(bool enabled);
+
+    QString lastReadNewsLink() const;
+    Q_INVOKABLE void markNewsAsRead(const QString &link);
 
 signals:
     void settingsChanged();
