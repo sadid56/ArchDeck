@@ -44,7 +44,6 @@ find_package(KF6 REQUIRED COMPONENTS
     Kirigami
     CoreAddons
     I18n
-    I18nQml
     Package
     Auth
     StatusNotifierItem
@@ -130,7 +129,6 @@ target_link_libraries(archdeck-core PUBLIC
     KF6::Kirigami
     KF6::CoreAddons
     KF6::I18n
-    KF6::I18nQml
     KF6::Package
     KF6::AuthCore
     KF6::StatusNotifierItem
@@ -138,6 +136,9 @@ target_link_libraries(archdeck-core PUBLIC
     PkgConfig::TERMINAL
     PkgConfig::ALPM
 )
+if(TARGET KF6::I18nQml)
+    target_link_libraries(archdeck-core PUBLIC KF6::I18nQml)
+endif()
 
 # KAuth Polkit Helper for privileged pacman / maintenance operations
 add_executable(archdeck-auth-helper
