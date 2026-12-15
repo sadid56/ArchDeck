@@ -6,6 +6,7 @@ import "../components"
 
 Kirigami.ScrollablePage {
     id: page
+    implicitHeight: 0
     title: i18n("Installed (%1)", appController.installedModel.count)
     signal removeRequested(string pkgId, string source, string scope)
     signal detailsRequested(var pkg)

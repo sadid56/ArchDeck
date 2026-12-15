@@ -199,6 +199,7 @@ Kirigami.ApplicationWindow {
 
     Item {
         id: pagePool
+        anchors.fill: parent
         visible: false
 
         ExplorePage {
