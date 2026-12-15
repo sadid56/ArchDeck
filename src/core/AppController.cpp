@@ -89,7 +89,7 @@ void AppController::searchPackages(const QString &query) {
                     foreign.append(pkg);
                 }
             }
-            if (m_settings.identifyAur() && !foreign.isEmpty()) {
+            if (!m_aur.activeHelper().isEmpty() && !foreign.isEmpty()) {
                 m_aur.identifyForeignPackages(foreign);
             }
             results.append(foreign);

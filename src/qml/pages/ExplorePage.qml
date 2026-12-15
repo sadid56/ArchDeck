@@ -81,8 +81,12 @@ Kirigami.ScrollablePage {
             width: parent.width - Kirigami.Units.largeSpacing * 4
             visible: listView.count === 0 && !appController.busy
             icon.name: "system-search"
-            text: i18n("No packages found")
-            explanation: i18n("Try a different search query or source filter.")
+            text: appController.exploreModel.sourceFilter === "aur" && searchField.text.trim().length === 0
+                  ? i18n("Search AUR packages")
+                  : i18n("No packages found")
+            explanation: appController.exploreModel.sourceFilter === "aur" && searchField.text.trim().length === 0
+                         ? i18n("Type a package name above to search the Arch User Repository.")
+                         : i18n("Try a different search query or source filter.")
         }
 
         Controls.BusyIndicator {

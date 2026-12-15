@@ -187,6 +187,22 @@ bool AppImageService::removeAppImage(const QString &name, QString *error) const 
     const QString desktop = launcher(file.completeBaseName());
     if (QFileInfo::exists(desktop) && !QFile::remove(desktop))
         return fail(error, QStringLiteral("AppImage removed, but its launcher could not be removed."));
+
+    const QDir desktopDir(QStandardPaths::writableLocation(QStandardPaths::ApplicationsLocation));
+    const QString absAppPath = file.absoluteFilePath();
+    const QString lowerBase = file.completeBaseName().toLower();
+    for (const QFileInfo &dEntry : desktopDir.entryInfoList({QStringLiteral("*.desktop")}, QDir::Files)) {
+        QFile f(dEntry.absoluteFilePath());
+        if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            const QString content = QString::fromUtf8(f.readAll());
+            if (content.contains(absAppPath, Qt::CaseInsensitive) ||
+                (content.contains(applicationsDir(), Qt::CaseInsensitive) &&
+                 dEntry.completeBaseName().toLower().contains(lowerBase.section(QLatin1Char('-'), 0, 0)))) {
+                QFile::remove(dEntry.absoluteFilePath());
+            }
+        }
+    }
+
     if (!QStandardPaths::findExecutable(QStringLiteral("kbuildsycoca6")).isEmpty()) {
         QProcess::startDetached(QStringLiteral("kbuildsycoca6"), {});
     }

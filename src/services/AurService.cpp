@@ -1,4 +1,5 @@
 #include "AurService.h"
+#include <QRegularExpression>
 #include <QSet>
 
 namespace ArchDeck {
@@ -54,12 +55,13 @@ QVector<PackageItem> AurService::searchAur(const QString &query) const {
     const QString helper = activeHelper();
     if (helper.isEmpty() || query.trimmed().isEmpty()) return items;
 
-    const auto res = ShellRunner::runSync(helper, {QStringLiteral("-Ssa"), QStringLiteral("--"), query});
+    const auto res = ShellRunner::runSync(helper, {QStringLiteral("-Ssa"), QStringLiteral("--color=never"), QStringLiteral("--"), query});
     if (!res.success()) return items;
 
+    static const QRegularExpression ansiRe(QStringLiteral("\x1b\\[[0-9;]*m"));
     const auto lines = res.stdOut.split(QLatin1Char('\n'));
     for (int i = 0; i + 1 < lines.size(); ++i) {
-        const QString &header = lines[i];
+        const QString header = QString(lines[i]).remove(ansiRe).trimmed();
         if (!header.startsWith(QStringLiteral("aur/"))) continue;
         const auto parts = header.split(QLatin1Char(' '), Qt::SkipEmptyParts);
         if (parts.size() >= 2) {
@@ -68,7 +70,7 @@ QVector<PackageItem> AurService::searchAur(const QString &query) const {
             item.name = item.id;
             item.iconName = item.id;
             item.version = parts[1];
-            item.description = lines[i + 1].trimmed();
+            item.description = QString(lines[i + 1]).remove(ansiRe).trimmed();
             item.source = QStringLiteral("aur");
             item.repository = QStringLiteral("AUR");
             item.installed = header.contains(QStringLiteral("[installed]"));
