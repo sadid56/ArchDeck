@@ -249,8 +249,8 @@ void AppController::removeWidget(const QString &pluginId) {
 }
 
 void AppController::runMaintenanceTask(const QString &taskId) {
-    if (taskId == QStringLiteral("clean_flatpak_unused")) {
-        m_flatpak.uninstallUnused([this](bool) { refreshHealth(); });
+    if (taskId == QStringLiteral("clean_flatpak_user") || taskId == QStringLiteral("clean_flatpak_system")) {
+        m_flatpak.uninstallUnused(taskId == QStringLiteral("clean_flatpak_user"), [this](bool) { refreshHealth(); });
         return;
     }
     m_maintenance.runTask(taskId, [this](bool) {
@@ -260,7 +260,8 @@ void AppController::runMaintenanceTask(const QString &taskId) {
 
 void AppController::fetchArchNews() {
     QNetworkRequest req(QUrl(QStringLiteral("https://archlinux.org/feeds/news/")));
-    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("ArchDeck/2.0"));
+    req.setTransferTimeout(10000);
+    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("ArchDeck/") + QCoreApplication::applicationVersion());
     QNetworkReply *reply = m_network.get(req);
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         reply->deleteLater();
@@ -307,9 +308,20 @@ QVariantMap AppController::getPackageDetails(const QString &pkgId, const QString
         details.insert(QStringLiteral("installedFiles"), m_alpm.installedFiles(pkgId));
     } else if (source == QStringLiteral("aur")) {
         details.insert(QStringLiteral("requiredBy"), m_alpm.requiredBy(pkgId));
-        details.insert(QStringLiteral("pkgbuild"), m_aur.fetchPkgbuild(pkgId));
     }
     return details;
+}
+
+void AppController::fetchAurPkgbuild(const QString &pkgId) {
+    auto *watcher = new QFutureWatcher<QString>(this);
+    connect(watcher, &QFutureWatcher<QString>::finished, this, [this, watcher, pkgId]() {
+        const QString content = watcher->result();
+        watcher->deleteLater();
+        emit aurPkgbuildLoaded(pkgId, content.isEmpty() ? QStringLiteral("PKGBUILD unavailable.") : content);
+    });
+    watcher->setFuture(QtConcurrent::run(&m_pool, [this, pkgId]() {
+        return m_aur.fetchPkgbuild(pkgId);
+    }));
 }
 
 void AppController::openPacnewDiff(const QString &pacnewPath) {
@@ -321,11 +333,11 @@ void AppController::openPacnewDiff(const QString &pacnewPath) {
     }
 
     if (ShellRunner::commandExists(QStringLiteral("kdiff3"))) {
-        QProcess::startDetached(QStringLiteral("kdiff3"), {origPath, pacnewPath});
+        QProcess::startDetached(QStringLiteral("kdiff3"), {QStringLiteral("--"), origPath, pacnewPath});
     } else if (ShellRunner::commandExists(QStringLiteral("meld"))) {
-        QProcess::startDetached(QStringLiteral("meld"), {origPath, pacnewPath});
+        QProcess::startDetached(QStringLiteral("meld"), {QStringLiteral("--"), origPath, pacnewPath});
     } else if (ShellRunner::commandExists(QStringLiteral("kate"))) {
-        QProcess::startDetached(QStringLiteral("kate"), {origPath, pacnewPath});
+        QProcess::startDetached(QStringLiteral("kate"), {QStringLiteral("--"), origPath, pacnewPath});
     } else {
         emit toastRequested(QStringLiteral("Install kdiff3, meld, or kate to merge %1").arg(pacnewPath), true);
     }
@@ -333,7 +345,8 @@ void AppController::openPacnewDiff(const QString &pacnewPath) {
 
 void AppController::checkSelfUpdate() {
     QNetworkRequest req(QUrl(QStringLiteral("https://api.github.com/repos/sadid56/ArchDeck/releases/latest")));
-    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("ArchDeck/2.0"));
+    req.setTransferTimeout(10000);
+    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("ArchDeck/") + QCoreApplication::applicationVersion());
     req.setRawHeader("Accept", "application/vnd.github+json");
     QNetworkReply *reply = m_network.get(req);
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
@@ -348,7 +361,13 @@ void AppController::checkSelfUpdate() {
         const QString cleanLatest = tag.startsWith(QLatin1Char('v')) ? tag.mid(1) : tag;
         const QVersionNumber latestVer = QVersionNumber::fromString(cleanLatest);
         const QVersionNumber currentVer = QVersionNumber::fromString(QCoreApplication::applicationVersion());
-        const bool available = !latestVer.isNull() && (latestVer > currentVer);
+        if (latestVer.isNull() || currentVer.isNull()) {
+            m_selfUpdateInfo.clear();
+            emit selfUpdateInfoChanged();
+            emit toastRequested(QStringLiteral("Could not compare ArchDeck release versions."), true);
+            return;
+        }
+        const bool available = latestVer > currentVer;
 
         m_selfUpdateInfo = {
             {QStringLiteral("checked"), true},
@@ -370,9 +389,14 @@ void AppController::updateArchDeckViaAur() {
         emit toastRequested(QStringLiteral("No AUR helper (yay/paru) found."), true);
         return;
     }
-    const auto res = ShellRunner::runSync(QStringLiteral("pacman"), {QStringLiteral("-Qq"), QStringLiteral("archdeck-git")});
-    const QString pkgName = res.success() ? QStringLiteral("archdeck-git") : QStringLiteral("archdeck");
-    m_aur.installPackage(pkgName);
+    const auto owner = ShellRunner::runSync(QStringLiteral("pacman"),
+        {QStringLiteral("-Qoq"), QStringLiteral("--"), QCoreApplication::applicationFilePath()});
+    const QString package = owner.stdOut.trimmed();
+    if (!owner.success() || (package != QStringLiteral("archdeck-git") && package != QStringLiteral("archdeck"))) {
+        emit toastRequested(QStringLiteral("This ArchDeck executable has no recognized package owner. Open the release page to update."), true);
+        return;
+    }
+    m_aur.installPackage(package);
 }
 
 } // namespace ArchDeck

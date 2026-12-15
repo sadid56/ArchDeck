@@ -1,9 +1,12 @@
 #include "TarballService.h"
+#include "DesktopLauncher.h"
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QSaveFile>
+#include <QProcess>
+#include <QSet>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QUuid>
@@ -16,14 +19,10 @@ QString tarballLauncherPath(const QString &id) {
     return QStandardPaths::writableLocation(QStandardPaths::ApplicationsLocation)
         + QStringLiteral("/archdeck-tarball-%1.desktop").arg(id);
 }
-QString escapeDesktopExec(QString value) {
-    value.replace(QStringLiteral("\\"), QStringLiteral("\\\\\\\\"));
-    for (QChar ch : QStringLiteral("\"$`")) value.replace(QString(ch), QStringLiteral("\\\\") + ch);
-    value.replace(QStringLiteral("%"), QStringLiteral("%%"));
-    return value;
-}
 void createLauncherForArchive(const QString &id, const QString &archiveName, const QString &filesDir) {
-    QString bestExec;
+    QStringList candidates;
+    QStringList appRuns;
+    QSet<QString> desktopPrograms;
     QString bestIcon = QStringLiteral("application-x-executable");
     QString displayName = QFileInfo(archiveName).completeBaseName();
 
@@ -36,18 +35,22 @@ void createLauncherForArchive(const QString &id, const QString &archiveName, con
             QFile df(fi.absoluteFilePath());
             if (df.open(QIODevice::ReadOnly | QIODevice::Text)) {
                 const QString content = QString::fromUtf8(df.read(8192));
+                bool entry = false;
                 for (const auto &line : content.split(QLatin1Char('\n'))) {
-                    if (line.startsWith(QStringLiteral("Name="))) {
-                        const QString n = line.mid(5).trimmed();
-                        if (!n.isEmpty()) displayName = n;
-                        break;
+                    if (line.startsWith(QLatin1Char('['))) entry = line.trimmed() == QStringLiteral("[Desktop Entry]");
+                    if (!entry) continue;
+                    if (line.startsWith(QStringLiteral("Name=")) && !line.mid(5).trimmed().isEmpty())
+                        displayName = line.mid(5).trimmed();
+                    if (line.startsWith(QStringLiteral("Exec="))) {
+                        const auto command = QProcess::splitCommand(line.mid(5).trimmed());
+                        if (!command.isEmpty() && QFileInfo(command.first()).fileName() == command.first())
+                            desktopPrograms.insert(command.first());
                     }
                 }
             }
         } else if (fi.isExecutable() && !fileName.contains(QStringLiteral(".so"))) {
-            if (bestExec.isEmpty() || fi.absoluteFilePath().contains(QStringLiteral("/bin/"))) {
-                bestExec = fi.absoluteFilePath();
-            }
+            candidates.append(fi.absoluteFilePath());
+            if (fileName == QStringLiteral("AppRun")) appRuns.append(fi.absoluteFilePath());
         } else if (fileName.endsWith(QStringLiteral(".svg"), Qt::CaseInsensitive)
                    || fileName.endsWith(QStringLiteral(".png"), Qt::CaseInsensitive)) {
             if (bestIcon == QStringLiteral("application-x-executable")
@@ -57,17 +60,16 @@ void createLauncherForArchive(const QString &id, const QString &archiveName, con
         }
     }
 
-    if (bestExec.isEmpty()) return;
-
+    QStringList declared;
+    for (const auto &path : candidates)
+        if (desktopPrograms.contains(QFileInfo(path).fileName())) declared.append(path);
+    auto choices = candidates;
+    if (!declared.isEmpty()) choices = declared;
+    if (!appRuns.isEmpty()) choices = appRuns;
+    if (choices.size() != 1) return;
     const QString desktop = tarballLauncherPath(id);
     QDir().mkpath(QFileInfo(desktop).absolutePath());
-    QSaveFile file(desktop);
-    displayName.replace(QStringLiteral("\\"), QStringLiteral("\\\\"));
-    const QByteArray entry = QStringLiteral("[Desktop Entry]\nType=Application\nName=%1\nExec=\"%2\"\nIcon=%3\nCategories=Utility;\n")
-        .arg(displayName, escapeDesktopExec(bestExec), bestIcon).toUtf8();
-    if (file.open(QIODevice::WriteOnly) && file.write(entry) == entry.size()) {
-        file.commit();
-    }
+    writeDesktopLauncher(desktop, displayName, choices.first(), bestIcon);
 }
 } // namespace
 

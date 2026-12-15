@@ -1,4 +1,9 @@
 #include "AppImageService.h"
+#include "DesktopLauncher.h"
+#include <QtEndian>
+#include <QImageReader>
+#include <unistd.h>
+#include <sys/resource.h>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -29,28 +34,49 @@ QString findInstalledIcon(const QString &baseName) {
     return QStringLiteral("application-x-executable");
 }
 QString extractAppImageIcon(const QString &appImagePath, const QString &baseName) {
-    QTemporaryDir temp;
-    if (!temp.isValid()) return QStringLiteral("application-x-executable");
-
-    QProcess proc;
-    proc.setWorkingDirectory(temp.path());
-    proc.start(appImagePath, {QStringLiteral("--appimage-extract"), QStringLiteral(".DirIcon")});
-    if (!proc.waitForFinished(5000) || proc.exitCode() != 0) {
-        return QStringLiteral("application-x-executable");
+    const QString fallback = QStringLiteral("application-x-executable");
+    QFile image(appImagePath);
+    if (!image.open(QIODevice::ReadOnly)) return fallback;
+    // Type 2 images contain a SquashFS v4 superblock after their ELF runtime.
+    const auto prefix = image.read(8 * 1024 * 1024);
+    if (!prefix.startsWith("\x7f" "ELF") || prefix.mid(8, 3) != QByteArray("AI\x02", 3)) return fallback;
+    qsizetype offset = -1;
+    while ((offset = prefix.indexOf("hsqs", offset + 1)) >= 0) {
+        if (offset + 96 <= prefix.size() && qFromLittleEndian<quint16>(prefix.constData() + offset + 28) == 4
+            && qFromLittleEndian<quint16>(prefix.constData() + offset + 30) == 0) break;
     }
+    if (offset < 0) return fallback;
 
-    const QFileInfo iconInfo(temp.filePath(QStringLiteral("squashfs-root/.DirIcon")));
-    if (!iconInfo.exists()) return QStringLiteral("application-x-executable");
+    QTemporaryDir temp;
+    if (!temp.isValid()) return fallback;
+    const QString extracted = temp.filePath(QStringLiteral("icon"));
+    QProcess reader;
+    reader.setStandardOutputFile(extracted);
+    reader.setStandardErrorFile(QProcess::nullDevice());
+    reader.setChildProcessModifier([]() {
+        const rlimit limit{2 * 1024 * 1024, 2 * 1024 * 1024};
+        if (setrlimit(RLIMIT_FSIZE, &limit) != 0) _exit(1);
+    });
+    reader.start(QStringLiteral("/usr/bin/sqfscat"), {QStringLiteral("-p"), QStringLiteral("1"),
+        QStringLiteral("-mem"), QStringLiteral("16M"), QStringLiteral("-o"), QString::number(offset),
+        appImagePath, QStringLiteral(".DirIcon")});
+    if (!reader.waitForFinished(5000) || reader.exitStatus() != QProcess::NormalExit || reader.exitCode() != 0)
+        return fallback;
 
-    const QString targetPath = iconInfo.isSymLink() ? iconInfo.symLinkTarget() : iconInfo.absoluteFilePath();
-    if (!QFileInfo::exists(targetPath)) return QStringLiteral("application-x-executable");
-
-    const QString ext = targetPath.endsWith(QStringLiteral(".svg"), Qt::CaseInsensitive)
-        ? QStringLiteral("svg") : QStringLiteral("png");
-    QDir().mkpath(iconsDir());
-    const QString destIcon = iconsDir() + QStringLiteral("/archdeck-appimage-%1.%2").arg(baseName, ext);
-    QFile::remove(destIcon);
-    return QFile::copy(targetPath, destIcon) ? destIcon : QStringLiteral("application-x-executable");
+    QFile data(extracted);
+    if (!data.open(QIODevice::ReadOnly)) return fallback;
+    QImageReader decoder(&data);
+    const auto format = decoder.format();
+    if (format != "png" && format != "svg") return fallback;
+    const QSize size = decoder.size();
+    if (!size.isValid() || size.isEmpty() || size.width() > 4096 || size.height() > 4096) return fallback;
+    decoder.setScaledSize(size.scaled(256, 256, Qt::KeepAspectRatio));
+    const QImage icon = decoder.read();
+    if (icon.isNull() || !QDir().mkpath(iconsDir())) return fallback;
+    const QString dest = iconsDir() + QStringLiteral("/archdeck-appimage-%1.png").arg(baseName);
+    QSaveFile output(dest);
+    if (!output.open(QIODevice::WriteOnly) || !icon.save(&output, "PNG") || !output.commit()) return fallback;
+    return dest;
 }
 } // namespace
 
@@ -105,17 +131,12 @@ bool AppImageService::installAppImage(const QString &path, QString *error) const
     const QString iconPath = extractAppImageIcon(dest, src.completeBaseName());
     const QString desktop = launcher(src.completeBaseName());
     QDir().mkpath(QFileInfo(desktop).absolutePath());
-    QSaveFile file(desktop);
-    QString exec = dest;
-    exec.replace(QStringLiteral("\\"), QStringLiteral("\\\\\\\\"));
-    for (QChar ch : QStringLiteral("\"$`")) exec.replace(QString(ch), QStringLiteral("\\\\") + ch);
-    exec.replace(QStringLiteral("%"), QStringLiteral("%%"));
-    QString label = src.completeBaseName();
-    label.replace(QStringLiteral("\\"), QStringLiteral("\\\\"));
-    const QByteArray entry = QStringLiteral("[Desktop Entry]\nType=Application\nName=%1\nExec=\"%2\"\nIcon=%3\nCategories=Utility;\n")
-        .arg(label, exec, iconPath).toUtf8();
-    if (!file.open(QIODevice::WriteOnly) || file.write(entry) != entry.size() || !file.commit())
+    if (!writeDesktopLauncher(desktop, src.completeBaseName(), dest, iconPath))
         return fail(error, QStringLiteral("AppImage installed, but its launcher could not be saved."));
+    for (const auto &ext : {QStringLiteral("png"), QStringLiteral("svg")}) {
+        const auto cached = iconsDir() + QStringLiteral("/archdeck-appimage-%1.%2").arg(src.completeBaseName(), ext);
+        if (cached != iconPath) QFile::remove(cached);
+    }
     return true;
 }
 

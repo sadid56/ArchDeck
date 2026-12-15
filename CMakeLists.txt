@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(archdeck VERSION 2.0.0 LANGUAGES CXX)
+set(ARCHDECK_VERSION "1.0.6" CACHE STRING "ArchDeck package version")
+project(archdeck VERSION ${ARCHDECK_VERSION} LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -51,6 +52,7 @@ find_package(KF6 REQUIRED COMPONENTS
 )
 
 qt_add_executable(archdeck src/main.cpp)
+target_compile_definitions(archdeck PRIVATE ARCHDECK_VERSION="${PROJECT_VERSION}")
 add_library(archdeck-core STATIC
     src/core/PackageItem.h
     src/core/PackageItem.cpp

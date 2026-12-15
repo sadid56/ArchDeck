@@ -5,6 +5,9 @@
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
+#include <QImage>
+#include <QStandardPaths>
+#include "services/DesktopLauncher.h"
 #include <QTemporaryDir>
 #include <QTimer>
 #include <cstdio>
@@ -49,6 +52,32 @@ int main(int argc, char **argv) {
     CHECK(images.removeAppImage(QStringLiteral("Editor.AppImage"), &error));
     CHECK(contents(sibling) == "keep");
 
+    const QString desktop = temp.filePath(QStringLiteral("test.desktop"));
+    CHECK(!writeDesktopLauncher(desktop, "Editor", "/apps/Editor", QStringLiteral("invalid\nicon")));
+    CHECK(!QFile::exists(desktop));
+    CHECK(writeDesktopLauncher(desktop, "Editor", "/apps/Editor 100%", "application-x-executable"));
+    CHECK(contents(desktop).contains("Exec=\"/apps/Editor 100%%\""));
+
+    if (QFileInfo::exists(QStringLiteral("/usr/bin/sqfscat")) && ShellRunner::commandExists("mksquashfs")) {
+        const auto assets = temp.filePath(QStringLiteral("assets"));
+        CHECK(QDir().mkpath(assets));
+        QImage icon(8, 8, QImage::Format_RGB32);
+        icon.fill(Qt::blue);
+        CHECK(icon.save(assets + QStringLiteral("/icon.png")));
+        CHECK(QFile::link(QStringLiteral("icon.png"), assets + QStringLiteral("/.DirIcon")));
+        const auto fs = temp.filePath(QStringLiteral("assets.sqfs"));
+        CHECK(ShellRunner::runSync("mksquashfs", {assets, fs, "-noappend", "-processors", "1"}).success());
+        QByteArray header(128, '\0');
+        header.replace(0, 4, QByteArray::fromHex("7f454c46"));
+        header.replace(8, 3, QByteArray::fromHex("414902"));
+        CHECK(writeFile(source, header + contents(fs)));
+        CHECK(images.installAppImage(source, &error));
+        auto listed = images.listInstalled();
+        CHECK(listed.size() == 1);
+        CHECK(!QImage(listed.first().iconName).isNull());
+        CHECK(images.removeAppImage(QStringLiteral("Editor.AppImage"), &error));
+    }
+
     ShellRunner runner;
     QEventLoop loop;
     int completions = 0;
@@ -83,6 +112,7 @@ int main(int argc, char **argv) {
         }
     }
 
+    CHECK(writeFile(source, "version two"));
     const QString archive = temp.filePath(QStringLiteral("tools.tgz"));
     CHECK(ShellRunner::runSync("bsdtar", {"-czf", archive, "-C", temp.path(), "Editor.AppImage"}).success());
     TarballService tar(&runner);
@@ -96,6 +126,29 @@ int main(int argc, char **argv) {
     CHECK(!tar.remove(QStringLiteral("../")));
     CHECK(tar.remove(installedTools.first().id));
     CHECK(tar.listInstalled().isEmpty());
+    // Archive launchers should resolve a single application entry point.
+    const QString bin = temp.filePath("bin");
+    CHECK(QDir().mkpath(bin));
+    for (const auto &name : {QStringLiteral("editor"), QStringLiteral("helper")}) {
+        const auto path = QDir(bin).filePath(name);
+        CHECK(writeFile(path, "test fixture"));
+        CHECK(QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+    }
+    for (bool single : {false, true}) {
+        if (single) CHECK(QFile::remove(QDir(bin).filePath("helper")));
+        CHECK(ShellRunner::runSync("bsdtar", {"-czf", archive, "-C", temp.path(), "bin"}).success());
+        tar.installTarball(archive, [&](bool ok) { succeeded = ok; loop.quit(); });
+        timeout.start(8000);
+        loop.exec();
+        CHECK(succeeded);
+        const auto tools = tar.listInstalled();
+        CHECK(tools.size() == 1);
+        const auto launcher = QStandardPaths::writableLocation(QStandardPaths::ApplicationsLocation)
+            + "/archdeck-tarball-" + tools.first().id + ".desktop";
+        CHECK(QFile::exists(launcher) == single);
+        CHECK(tar.remove(tools.first().id));
+        CHECK(!QFile::exists(launcher));
+    }
     CHECK(writeFile(archive, "invalid archive"));
     tar.installTarball(archive, [&](bool ok) { succeeded = ok; loop.quit(); });
     timeout.start(8000);

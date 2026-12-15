@@ -21,7 +21,7 @@ QString AurService::activeHelper() const {
 QString AurService::fetchPkgbuild(const QString &pkgName) const {
     const QString helper = activeHelper();
     if (helper.isEmpty()) return {};
-    const auto res = ShellRunner::runSync(helper, {QStringLiteral("-Gp"), pkgName}, 15000);
+    const auto res = ShellRunner::runSync(helper, {QStringLiteral("-Gp"), QStringLiteral("--"), pkgName}, 15000);
     return res.success() ? res.stdOut : QString();
 }
 
@@ -54,7 +54,7 @@ QVector<PackageItem> AurService::searchAur(const QString &query) const {
     const QString helper = activeHelper();
     if (helper.isEmpty() || query.trimmed().isEmpty()) return items;
 
-    const auto res = ShellRunner::runSync(helper, {QStringLiteral("-Ssa"), query});
+    const auto res = ShellRunner::runSync(helper, {QStringLiteral("-Ssa"), QStringLiteral("--"), query});
     if (!res.success()) return items;
 
     const auto lines = res.stdOut.split(QLatin1Char('\n'));
@@ -86,7 +86,13 @@ QVector<PackageItem> AurService::checkUpdates(QString &status) const {
     if (helper.isEmpty()) { status = QStringLiteral("No AUR helper"); return updates; }
 
     const auto res = ShellRunner::runSync(helper, {QStringLiteral("-Qua")});
-    if (!res.success()) { status = QStringLiteral("Check failed: %1").arg(res.stdErr.trimmed()); return updates; }
+    if (!res.success()) {
+        if (res.exitCode == 1 && res.stdErr.trimmed().isEmpty()) {
+            return updates;
+        }
+        status = QStringLiteral("Check failed: %1").arg(res.stdErr.trimmed());
+        return updates;
+    }
 
     const auto lines = res.stdOut.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
     for (const auto &line : lines) {
@@ -116,7 +122,7 @@ void AurService::installPackage(const QString &pkgName, std::function<void(bool)
     m_runner->runInteractive(
         QStringLiteral("AUR Install: %1").arg(pkgName),
         helper,
-        {QStringLiteral("-S"), QStringLiteral("--"), pkgName},
+        {QStringLiteral("-S"), QStringLiteral("--aur"), QStringLiteral("--"), pkgName},
         done);
 }
 

@@ -34,7 +34,7 @@ jobs:
             base-devel cmake extra-cmake-modules git pkgconf \
             qt6-base qt6-declarative qt6-svg \
             kirigami kcoreaddons ki18n kpackage kauth kstatusnotifieritem kwindowsystem qqc2-desktop-style \
-            pacman qtermwidget pacman-contrib polkit-kde-agent
+            pacman qtermwidget pacman-contrib polkit-kde-agent squashfs-tools
 
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -73,7 +73,7 @@ jobs:
             base-devel cmake extra-cmake-modules git pkgconf \
             qt6-base qt6-declarative qt6-svg \
             kirigami kcoreaddons ki18n kpackage kauth kstatusnotifieritem kwindowsystem qqc2-desktop-style \
-            pacman qtermwidget pacman-contrib polkit-kde-agent
+            pacman qtermwidget pacman-contrib polkit-kde-agent squashfs-tools
 
       - name: Checkout repository with full tag history
         uses: actions/checkout@v4
@@ -126,6 +126,10 @@ jobs:
           chown -R builder:builder /tmp/pkgbuild
           su -s /bin/bash builder -c "cd /tmp/pkgbuild && makepkg --noextract -f --noconfirm"
 
+          mkdir -p /tmp/archdeck-verify
+          bsdtar -xf /tmp/pkgbuild/archdeck-git-${{ steps.version.outputs.new_ver }}-*.pkg.tar.zst -C /tmp/archdeck-verify usr/bin/archdeck
+          QT_QPA_PLATFORM=offscreen /tmp/archdeck-verify/usr/bin/archdeck --version | grep -Fx "archdeck ${{ steps.version.outputs.new_ver }}"
+
           mkdir -p release-assets
           cp /tmp/pkgbuild/*.pkg.tar.zst release-assets/
           (cd release-assets && sha256sum *.pkg.tar.zst > SHA256SUMS.txt)
@@ -134,6 +138,7 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          target_commitish: ${{ github.sha }}
           tag_name: ${{ steps.version.outputs.new_tag }}
           name: ArchDeck ${{ steps.version.outputs.new_tag }}
           generate_release_notes: true

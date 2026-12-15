@@ -13,10 +13,10 @@ QVariantMap SecurityService::runSecurityAudit() const {
     if (hasFirewalld) {
         const auto res = ShellRunner::runSync(QStringLiteral("firewall-cmd"), {QStringLiteral("--state")});
         firewallStatus = res.success() ? QStringLiteral("firewalld: ") + res.stdOut.trimmed()
-                                       : QStringLiteral("firewalld: inactive");
+                                       : QStringLiteral("firewalld: %1").arg(res.stdErr.trimmed().isEmpty() ? QStringLiteral("status unavailable") : res.stdErr.trimmed());
     } else if (hasUfw) {
         const auto res = ShellRunner::runSync(QStringLiteral("systemctl"), {QStringLiteral("is-active"), QStringLiteral("ufw")});
-        firewallStatus = QStringLiteral("ufw: ") + res.stdOut.trimmed();
+        firewallStatus = QStringLiteral("ufw service: ") + (res.stdOut.trimmed().isEmpty() ? QStringLiteral("status unavailable") : res.stdOut.trimmed());
     }
 
     const auto auditRes = ShellRunner::runSync(QStringLiteral("arch-audit"), {QStringLiteral("-q")});

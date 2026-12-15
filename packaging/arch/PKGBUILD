@@ -1,6 +1,6 @@
 # Maintainer: Sadid <sadidhasanx@gmail.com>
 pkgname=archdeck-git
-pkgver=2.0.0
+pkgver=1.0.6
 pkgrel=1
 pkgdesc="All-in-one Unified Package & Application Manager for Arch Linux / KDE Plasma (Qt 6 + Kirigami)"
 arch=('x86_64' 'aarch64')
@@ -34,6 +34,7 @@ optdepends=(
   'yay: AUR package management'
   'paru: AUR package management'
   'flatpak: Flatpak application support'
+  'squashfs-tools: read icons from Type 2 AppImages'
   'fwupd: Firmware update management'
   'reflector: Fastest mirrorlist ranking'
 )
@@ -49,6 +50,7 @@ fi
 
 build() {
   cmake -B build -S "${ARCHDECK_SOURCE_DIR:-ArchDeck}" \
+    -DARCHDECK_VERSION="$pkgver" \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX=/usr
   cmake --build build -j"$(nproc)"

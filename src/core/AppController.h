@@ -77,6 +77,7 @@ public:
     Q_INVOKABLE void runMaintenanceTask(const QString &taskId);
     Q_INVOKABLE void fetchArchNews();
     Q_INVOKABLE QVariantMap getPackageDetails(const QString &pkgId, const QString &source) const;
+    Q_INVOKABLE void fetchAurPkgbuild(const QString &pkgId);
     Q_INVOKABLE void openPacnewDiff(const QString &pacnewPath);
     Q_INVOKABLE void checkSelfUpdate();
     Q_INVOKABLE void updateArchDeckViaAur();
@@ -88,6 +89,7 @@ signals:
     void securityAuditChanged();
     void archNewsChanged();
     void selfUpdateInfoChanged();
+    void aurPkgbuildLoaded(const QString &pkgId, const QString &pkgbuild);
     void toastRequested(const QString &message, bool isError);
 
 private:

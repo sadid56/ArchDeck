@@ -50,8 +50,11 @@ Kirigami.ApplicationWindow {
         detailsSheet.dependsOn = extra.dependsOn || []
         detailsSheet.requiredBy = extra.requiredBy || []
         detailsSheet.installedFiles = extra.installedFiles || []
-        detailsSheet.pkgbuild = extra.pkgbuild || ""
+        detailsSheet.pkgbuild = pkg.source === "aur" ? i18n("Loading PKGBUILD...") : (extra.pkgbuild || "")
         detailsSheet.open()
+        if (pkg.source === "aur") {
+            appController.fetchAurPkgbuild(pkg.pkgId)
+        }
     }
 
     function switchPage(index) {
@@ -72,6 +75,11 @@ Kirigami.ApplicationWindow {
         target: appController
         function onToastRequested(message, isError) {
             root.showPassiveNotification(message, isError ? "long" : "short")
+        }
+        function onAurPkgbuildLoaded(pkgId, pkgbuild) {
+            if (detailsSheet.pkgId === pkgId) {
+                detailsSheet.pkgbuild = pkgbuild
+            }
         }
     }
 

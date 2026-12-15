@@ -140,10 +140,16 @@ Kirigami.ScrollablePage {
                 }
                 actions: [
                     Kirigami.Action {
-                        text: i18n("Clean Runtimes")
+                        text: i18n("Review user runtimes")
                         icon.name: "edit-clear"
                         enabled: !appController.shellRunner.running
-                        onTriggered: appController.runMaintenanceTask("clean_flatpak_unused")
+                        onTriggered: appController.runMaintenanceTask("clean_flatpak_user")
+                    },
+                    Kirigami.Action {
+                        text: i18n("Review system runtimes")
+                        icon.name: "edit-clear"
+                        enabled: !appController.shellRunner.running
+                        onTriggered: appController.runMaintenanceTask("clean_flatpak_system")
                     }
                 ]
             }

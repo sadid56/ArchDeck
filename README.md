@@ -20,19 +20,18 @@
 
 ### Local Package Installer & KDE Widgets
 - **Drag-and-Drop / File Browser Installer:**
-  - **`.pkg.tar.zst` / `.pkg.tar.xz` / `.pkg.tar.gz`:** Installs directly via `pacman -U` (authenticated with Polkit).
+  - **`.pkg.tar.zst` / `.pkg.tar.xz` / `.pkg.tar.gz`:** Installs directly via `pacman -U` (reviewed in the embedded terminal).
   - **`.AppImage`:** Copies to `~/Applications`, marks executable, and creates a `.desktop` launcher entry.
   - **`.plasmoid`:** Installs KDE Plasma widgets via `kpackagetool6`.
-  - **`.tar.gz` / `.tar.xz` / `.tar.zst` / `.tgz`:** Extracts archives into `~/.local/opt/`.
+  - **`.tar.gz` / `.tar.xz` / `.tar.zst` / `.tgz`:** Extracts archives into managed directories under `~/.local/opt/archdeck/`. The Installed page can remove these archives. ArchDeck creates a menu launcher when it can identify one entry point from AppRun, the included desktop entry, or a single executable.
 - **KDE Plasma Widgets Manager:** Lists installed Plasma Applets via `KPackage` and lets you install or remove `.plasmoid` widgets.
 
 ### System Maintenance & Security
 - **System Health Summary:** Displays orphan package count, `/var/cache/pacman/pkg` size, failed `systemd` units, `/var/lib/pacman/db.lck` status, and pending `.pacnew`/`.pacsave` files.
 - **One-Click Maintenance (Polkit / `KAuth`):**
   - Clean package cache (`paccache -rk2`)
-  - Remove orphan packages (`pacman -Qtdq` → `pacman -Rns`)
+  - Remove orphan packages (`pacman -Qtdq` → `pacman -Rs`)
   - Refresh Pacman keyring (`pacman-key --refresh-keys`)
-  - Unlock stale Pacman DB lock (`db.lck`)
   - **Mirrorlist Optimizer:** Rank the 10 fastest HTTPS mirrors using `reflector`
   - **`.pacnew` / `.pacsave` Merge:** Lists pending config files in `/etc` and launches `kdiff3`, `meld`, or `kate` to diff/merge them
 - **Security Audit:** Checks firewall status (`firewalld` / `ufw`) and scans for vulnerable packages with `arch-audit`.
@@ -40,8 +39,8 @@
 ### Native KDE Plasma Experience
 - **100% Native Look & Live Theming:** Built with Kirigami + `org.kde.desktop` (`qqc2-desktop-style`), automatically following Breeze Light/Dark, accent colors, fonts, icons, and Wayland scaling in real time.
 - **KWin Blur:** Translucent window & sidebar background with `KWindowEffects::enableBlurBehind`.
-- **Native Polkit (`KAuth`) Escalation:** Privileged `pacman` and maintenance tasks prompt via the native KDE authentication dialog—no terminal `sudo` required.
-- **Live Console Drawer & Error Logs:** Expandable bottom console streaming real-time command output (with Cancel/Clear), plus a dedicated Error Logs page for failed tasks.
+- **Native Polkit (`KAuth`) Escalation:** Maintenance uses KDE authorization. Pacman displays its transaction and authentication prompts in ArchDeck’s embedded terminal.
+- **Live Console Drawer & Error Logs:** Expandable bottom console streaming real-time command output (with Clear), plus a dedicated Error Logs page for failed tasks.
 - **KDE System Tray (`KStatusNotifierItem`):** Minimize to tray and restore anytime.
 
 ---
@@ -73,7 +72,7 @@ sudo pacman -S --needed \
 - `yay` or `paru` — AUR search, install, update, and `PKGBUILD` preview
 - `flatpak` — Flatpak app support
 - `fwupd` — LVFS firmware updates
-- `pacman-contrib` — `paccache` cache cleanup
+- `squashfs-tools` — optional icon extraction from Type 2 AppImages. ArchDeck reads the embedded icon without launching the application.
 - `reflector` — Fastest mirrorlist ranking
 - `arch-audit` — CVE vulnerability scanning
 - `kdiff3`, `meld`, or `kate` — `.pacnew` / `.pacsave` config diffing

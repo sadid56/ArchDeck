@@ -20,9 +20,10 @@ struct WidgetArchiveMeta {
 
 WidgetArchiveMeta inspectPlasmoidArchive(const QString &filePath) {
     WidgetArchiveMeta info;
+    const QString absPath = QFileInfo(filePath).absoluteFilePath();
     const auto res = ShellRunner::runSync(
         QStringLiteral("bsdtar"),
-        {QStringLiteral("-xOf"), filePath, QStringLiteral("metadata.json")},
+        {QStringLiteral("-xOf"), absPath, QStringLiteral("metadata.json")},
         5000);
     if (!res.success() || res.stdOut.trimmed().isEmpty()) {
         return info;
@@ -82,7 +83,8 @@ QVector<PackageItem> KdeWidgetsService::listInstalledWidgets() const {
 }
 
 void KdeWidgetsService::installWidgetArchive(const QString &filePath, std::function<void(bool)> done) {
-    const WidgetArchiveMeta meta = inspectPlasmoidArchive(filePath);
+    const QString absPath = QFileInfo(filePath).absoluteFilePath();
+    const WidgetArchiveMeta meta = inspectPlasmoidArchive(absPath);
     if (!meta.apiMinVersion.isEmpty() && meta.apiMinVersion.startsWith(QLatin1Char('5'))) {
         emit m_runner->outputLine(
             QStringLiteral("Warning: This widget targets Plasma 5 (X-Plasma-API-Minimum-Version=%1) and may not work on Plasma 6.").arg(meta.apiMinVersion),
@@ -103,13 +105,13 @@ void KdeWidgetsService::installWidgetArchive(const QString &filePath, std::funct
     m_runner->runStreaming(
         label,
         QStringLiteral("kpackagetool6"),
-        {QStringLiteral("-t"), QStringLiteral("Plasma/Applet"), flag, filePath},
-        [this, filePath, alreadyInstalled, done](bool ok, int) {
+        {QStringLiteral("-t"), QStringLiteral("Plasma/Applet"), flag, absPath},
+        [this, absPath, alreadyInstalled, done](bool ok, int) {
             if (!ok && !alreadyInstalled) {
                 m_runner->runStreaming(
                     QStringLiteral("Upgrade KDE Widget (fallback)"),
                     QStringLiteral("kpackagetool6"),
-                    {QStringLiteral("-t"), QStringLiteral("Plasma/Applet"), QStringLiteral("-u"), filePath},
+                    {QStringLiteral("-t"), QStringLiteral("Plasma/Applet"), QStringLiteral("-u"), absPath},
                     [done](bool upgradeOk, int) { if (done) done(upgradeOk); });
                 return;
             }
@@ -121,7 +123,7 @@ void KdeWidgetsService::removeWidget(const QString &pluginId, std::function<void
     m_runner->runStreaming(
         QStringLiteral("Remove KDE Widget: %1").arg(pluginId),
         QStringLiteral("kpackagetool6"),
-        {QStringLiteral("-t"), QStringLiteral("Plasma/Applet"), QStringLiteral("-r"), pluginId},
+        {QStringLiteral("-t"), QStringLiteral("Plasma/Applet"), QStringLiteral("-r"), QStringLiteral("--"), pluginId},
         [done](bool ok, int) { if (done) done(ok); });
 }
 

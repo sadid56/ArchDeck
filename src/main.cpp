@@ -7,6 +7,7 @@
 #include <KWindowEffects>
 #include <QAction>
 #include <QApplication>
+#include <QCommandLineParser>
 #include <QDesktopServices>
 #include <QIcon>
 #include <QMenu>
@@ -21,19 +22,24 @@
 
 int main(int argc, char *argv[]) {
     QApplication app(argc, argv);
-    const bool startInTray = app.arguments().contains(QStringLiteral("--tray"))
-                          || app.arguments().contains(QStringLiteral("--minimized"));
 
     KLocalizedString::setApplicationDomain("archdeck");
     KAboutData aboutData(
         QStringLiteral("archdeck"),
         i18n("ArchDeck"),
-        QStringLiteral("2.0.0"),
+        QStringLiteral(ARCHDECK_VERSION),
         i18n("Unified Package & Application Manager for Arch Linux / KDE Plasma"),
         KAboutLicense::MIT,
         i18n("© 2026 Sadid")
     );
     KAboutData::setApplicationData(aboutData);
+    QCommandLineParser parser;
+    parser.addHelpOption();
+    parser.addVersionOption();
+    const QCommandLineOption trayOption({QStringLiteral("tray"), QStringLiteral("minimized")}, i18n("Start in the system tray."));
+    parser.addOption(trayOption);
+    parser.process(app);
+    const bool startInTray = parser.isSet(trayOption);
     QApplication::setWindowIcon(QIcon::fromTheme(QStringLiteral("archdeck")));
 
     if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
@@ -84,12 +90,12 @@ int main(int argc, char *argv[]) {
     tray->setStatus(KStatusNotifierItem::Active);
     tray->setStandardActionsEnabled(false);
     tray->setToolTipTitle(QStringLiteral("ArchDeck"));
-    tray->setToolTipSubTitle(i18n("Up to date • Arch Linux"));
+    tray->setToolTipSubTitle(i18n("Updates have not been checked"));
 
     auto *trayMenu = new QMenu();
     QObject::connect(&app, &QApplication::aboutToQuit, trayMenu, &QObject::deleteLater);
 
-    auto *statusAction = trayMenu->addAction(QIcon::fromTheme(QStringLiteral("archdeck")), i18n("ArchDeck • Up to date"));
+    auto *statusAction = trayMenu->addAction(QIcon::fromTheme(QStringLiteral("archdeck")), i18n("ArchDeck • Awaiting update check"));
     statusAction->setEnabled(false);
     trayMenu->addSeparator();
 
@@ -170,8 +176,8 @@ int main(int argc, char *argv[]) {
         } else {
             lastNotifiedCount = 0;
             tray->setStatus(KStatusNotifierItem::Active);
-            tray->setToolTipSubTitle(i18n("Up to date • Arch Linux"));
-            statusAction->setText(i18n("ArchDeck • Up to date"));
+            tray->setToolTipSubTitle(i18n("No updates listed • See source status"));
+            statusAction->setText(i18n("ArchDeck • No updates listed"));
             updatesAction->setText(i18n("View Updates"));
         }
     });
