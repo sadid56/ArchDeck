@@ -8,6 +8,9 @@
 #include <QAction>
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QDBusConnection>
+#include <QDBusInterface>
+#include <QDBusReply>
 #include <QDesktopServices>
 #include <QDir>
 #include <QDirIterator>
@@ -26,6 +29,23 @@
 #include <QWindow>
 #include <cstdio>
 #include <functional>
+#include <memory>
+
+class NotifActionReceiver final : public QObject {
+    Q_OBJECT
+public:
+    NotifActionReceiver(QObject *parent, std::shared_ptr<uint> notifId, std::function<void()> onOpen)
+        : QObject(parent), m_notifId(std::move(notifId)), m_onOpen(std::move(onOpen)) {}
+public slots:
+    void onActionInvoked(uint id, const QString &actionKey) {
+        if (*m_notifId != 0 && id == *m_notifId && (actionKey == QLatin1String("default") || actionKey == QLatin1String("view"))) {
+            m_onOpen();
+        }
+    }
+private:
+    std::shared_ptr<uint> m_notifId;
+    std::function<void()> m_onOpen;
+};
 
 int main(int argc, char *argv[]) {
     QApplication app(argc, argv);
@@ -300,8 +320,25 @@ int main(int argc, char *argv[]) {
     });
 
     int lastNotifiedCount = 0;
+    auto lastNotifId = std::make_shared<uint>(0);
+
+    auto *notifReceiver = new NotifActionReceiver(&app, lastNotifId, [mainWindow, showWindow]() {
+        showWindow();
+        if (mainWindow) {
+            QMetaObject::invokeMethod(mainWindow, "openUpdatesPage");
+        }
+    });
+    QDBusConnection::sessionBus().connect(
+        QStringLiteral("org.freedesktop.Notifications"),
+        QStringLiteral("/org/freedesktop/Notifications"),
+        QStringLiteral("org.freedesktop.Notifications"),
+        QStringLiteral("ActionInvoked"),
+        notifReceiver,
+        SLOT(onActionInvoked(uint,QString))
+    );
+
     QObject::connect(controller.updatesModel(), &ArchDeck::PackageListModel::countChanged, tray,
-                     [tray, statusAction, updatesAction, &controller, &lastNotifiedCount]() {
+                     [tray, statusAction, updatesAction, &controller, &lastNotifiedCount, lastNotifId]() {
         const int count = controller.updatesModel()->count();
         if (count > 0) {
             tray->setStatus(KStatusNotifierItem::Active);
@@ -310,12 +347,37 @@ int main(int argc, char *argv[]) {
             updatesAction->setText(i18n("View Updates (%1)", count));
             if (count != lastNotifiedCount) {
                 lastNotifiedCount = count;
-                tray->showMessage(
+                QDBusInterface iface(
+                    QStringLiteral("org.freedesktop.Notifications"),
+                    QStringLiteral("/org/freedesktop/Notifications"),
+                    QStringLiteral("org.freedesktop.Notifications"),
+                    QDBusConnection::sessionBus()
+                );
+                const QStringList actions{QStringLiteral("default"), i18n("View Updates")};
+                const QVariantMap hints{
+                    {QStringLiteral("desktop-entry"), QStringLiteral("archdeck")}
+                };
+                QDBusReply<uint> reply = iface.call(
+                    QStringLiteral("Notify"),
+                    QStringLiteral("ArchDeck"),
+                    *lastNotifId,
+                    QStringLiteral("system-software-update"),
                     i18n("ArchDeck Updates Available"),
                     i18n("%1 package or firmware update(s) ready.", count),
-                    QStringLiteral("system-software-update"),
+                    actions,
+                    hints,
                     6000
                 );
+                if (reply.isValid()) {
+                    *lastNotifId = reply.value();
+                } else {
+                    tray->showMessage(
+                        i18n("ArchDeck Updates Available"),
+                        i18n("%1 package or firmware update(s) ready.", count),
+                        QStringLiteral("system-software-update"),
+                        6000
+                    );
+                }
             }
         } else {
             lastNotifiedCount = 0;
@@ -373,3 +435,5 @@ int main(int argc, char *argv[]) {
 
     return app.exec();
 }
+
+#include "main.moc"
