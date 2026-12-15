@@ -51,7 +51,7 @@ jobs:
 
       - name: Test and stage the installation
         run: |
-          ctest --test-dir build --output-on-failure
+          QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software ctest --test-dir build --output-on-failure --timeout 30
           DESTDIR=/tmp/archdeck-stage cmake --install build
           test -x /tmp/archdeck-stage/usr/bin/archdeck
           test -s /tmp/archdeck-stage/usr/share/polkit-1/actions/org.archdeck.auth.policy

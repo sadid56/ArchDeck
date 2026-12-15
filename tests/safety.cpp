@@ -27,6 +27,9 @@ int main(int argc, char **argv) {
     CHECK(temp.isValid());
     qputenv("HOME", temp.path().toUtf8());
     qputenv("XDG_DATA_HOME", temp.filePath(QStringLiteral("data")).toUtf8());
+    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) {
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+    }
     QApplication app(argc, argv);
     app.setQuitOnLastWindowClosed(false);
     AppImageService images;
