@@ -2,8 +2,10 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QProcess>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 
 namespace ArchDeck {
 namespace {
@@ -15,7 +17,42 @@ QString launcher(const QString &name) {
     return QStandardPaths::writableLocation(QStandardPaths::ApplicationsLocation)
         + QStringLiteral("/archdeck-appimage-%1.desktop").arg(name);
 }
+QString iconsDir() {
+    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+        + QStringLiteral("/icons");
 }
+QString findInstalledIcon(const QString &baseName) {
+    for (const auto &ext : {QStringLiteral("svg"), QStringLiteral("png")}) {
+        const QString p = iconsDir() + QStringLiteral("/archdeck-appimage-%1.%2").arg(baseName, ext);
+        if (QFileInfo::exists(p)) return p;
+    }
+    return QStringLiteral("application-x-executable");
+}
+QString extractAppImageIcon(const QString &appImagePath, const QString &baseName) {
+    QTemporaryDir temp;
+    if (!temp.isValid()) return QStringLiteral("application-x-executable");
+
+    QProcess proc;
+    proc.setWorkingDirectory(temp.path());
+    proc.start(appImagePath, {QStringLiteral("--appimage-extract"), QStringLiteral(".DirIcon")});
+    if (!proc.waitForFinished(5000) || proc.exitCode() != 0) {
+        return QStringLiteral("application-x-executable");
+    }
+
+    const QFileInfo iconInfo(temp.filePath(QStringLiteral("squashfs-root/.DirIcon")));
+    if (!iconInfo.exists()) return QStringLiteral("application-x-executable");
+
+    const QString targetPath = iconInfo.isSymLink() ? iconInfo.symLinkTarget() : iconInfo.absoluteFilePath();
+    if (!QFileInfo::exists(targetPath)) return QStringLiteral("application-x-executable");
+
+    const QString ext = targetPath.endsWith(QStringLiteral(".svg"), Qt::CaseInsensitive)
+        ? QStringLiteral("svg") : QStringLiteral("png");
+    QDir().mkpath(iconsDir());
+    const QString destIcon = iconsDir() + QStringLiteral("/archdeck-appimage-%1.%2").arg(baseName, ext);
+    QFile::remove(destIcon);
+    return QFile::copy(targetPath, destIcon) ? destIcon : QStringLiteral("application-x-executable");
+}
+} // namespace
 
 AppImageService::AppImageService(QObject *parent) : QObject(parent) {}
 
@@ -33,6 +70,7 @@ QVector<PackageItem> AppImageService::listInstalled() const {
         item.version = QStringLiteral("AppImage");
         item.source = QStringLiteral("appimage");
         item.repository = file.absoluteFilePath();
+        item.iconName = findInstalledIcon(file.completeBaseName());
         item.installed = true;
         item.installedSizeBytes = file.size();
         items.append(item);
@@ -64,6 +102,7 @@ bool AppImageService::installAppImage(const QString &path, QString *error) const
     } else if (!QFile::setPermissions(dest, src.permissions() | QFileDevice::ExeOwner)) {
         return fail(error, QStringLiteral("Could not set executable permission."));
     }
+    const QString iconPath = extractAppImageIcon(dest, src.completeBaseName());
     const QString desktop = launcher(src.completeBaseName());
     QDir().mkpath(QFileInfo(desktop).absolutePath());
     QSaveFile file(desktop);
@@ -73,8 +112,8 @@ bool AppImageService::installAppImage(const QString &path, QString *error) const
     exec.replace(QStringLiteral("%"), QStringLiteral("%%"));
     QString label = src.completeBaseName();
     label.replace(QStringLiteral("\\"), QStringLiteral("\\\\"));
-    const QByteArray entry = QStringLiteral("[Desktop Entry]\nType=Application\nName=%1\nExec=\"%2\"\nIcon=application-x-executable\nCategories=Utility;\n")
-        .arg(label, exec).toUtf8();
+    const QByteArray entry = QStringLiteral("[Desktop Entry]\nType=Application\nName=%1\nExec=\"%2\"\nIcon=%3\nCategories=Utility;\n")
+        .arg(label, exec, iconPath).toUtf8();
     if (!file.open(QIODevice::WriteOnly) || file.write(entry) != entry.size() || !file.commit())
         return fail(error, QStringLiteral("AppImage installed, but its launcher could not be saved."));
     return true;
@@ -86,6 +125,9 @@ bool AppImageService::removeAppImage(const QString &name, QString *error) const 
     const QFileInfo file(QDir(applicationsDir()).filePath(name));
     if (file.isSymLink() || !file.isFile() || !QFile::remove(file.absoluteFilePath()))
         return fail(error, QStringLiteral("Could not remove AppImage."));
+    for (const auto &ext : {QStringLiteral("svg"), QStringLiteral("png")}) {
+        QFile::remove(iconsDir() + QStringLiteral("/archdeck-appimage-%1.%2").arg(file.completeBaseName(), ext));
+    }
     const QString desktop = launcher(file.completeBaseName());
     if (QFileInfo::exists(desktop) && !QFile::remove(desktop))
         return fail(error, QStringLiteral("AppImage removed, but its launcher could not be removed."));
