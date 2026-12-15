@@ -69,28 +69,28 @@ Kirigami.ScrollablePage {
         }
 
         Controls.Label {
-            visible: appController.selfUpdateInfo.checked ?? false
-            text: (appController.selfUpdateInfo.available ?? false)
-                  ? i18n("Update available: v%1", appController.selfUpdateInfo.latestVersion)
+            visible: Boolean(appController.selfUpdateInfo.checked)
+            text: Boolean(appController.selfUpdateInfo.available)
+                  ? i18n("Update available: v%1", appController.selfUpdateInfo.latestVersion || "")
                   : i18n("ArchDeck is up to date.")
-            color: (appController.selfUpdateInfo.available ?? false)
+            color: Boolean(appController.selfUpdateInfo.available)
                    ? Kirigami.Theme.positiveTextColor
                    : Kirigami.Theme.textColor
         }
 
         RowLayout {
-            visible: appController.selfUpdateInfo.available ?? false
+            visible: Boolean(appController.selfUpdateInfo.available)
             spacing: Kirigami.Units.smallSpacing
             Controls.Button {
                 text: i18n("Update via AUR")
                 icon.name: "system-software-update"
-                enabled: (appController.selfUpdateInfo.aurHelperAvailable ?? false) && !appController.shellRunner.running
+                enabled: Boolean(appController.selfUpdateInfo.aurHelperAvailable) && !appController.shellRunner.running
                 onClicked: appController.updateArchDeckViaAur()
             }
             Controls.Button {
                 text: i18n("Open Release Page")
                 icon.name: "internet-web-browser"
-                onClicked: Qt.openUrlExternally(appController.selfUpdateInfo.releaseUrl)
+                onClicked: Qt.openUrlExternally(appController.selfUpdateInfo.releaseUrl || "")
             }
         }
     }

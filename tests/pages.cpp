@@ -7,6 +7,7 @@
 #include <QQuickStyle>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <cstdio>
 
 int main(int argc, char **argv) {
     QTemporaryDir home;
@@ -23,7 +24,10 @@ int main(int argc, char **argv) {
     bool failed = false;
     QObject::connect(&engine, &QQmlEngine::warnings, &app, [&](const QList<QQmlError> &warnings) {
         for (const auto &warning : warnings) {
-            if (warning.url().path().contains(QStringLiteral("/src/qml/"))) failed = true;
+            if (warning.url().path().contains(QStringLiteral("/src/qml/"))) {
+                std::fprintf(stderr, "QML warning: %s\n", qPrintable(warning.toString()));
+                failed = true;
+            }
         }
     });
     engine.load(QUrl::fromLocalFile(QString::fromLocal8Bit(argv[1])));
