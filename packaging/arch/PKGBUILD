@@ -1,65 +1,56 @@
 # Maintainer: Sadid <sadidhasanx@gmail.com>
 pkgname=archdeck-git
-pkgver=1.0.6
+pkgver=2.0.0
 pkgrel=1
-pkgdesc="All-in-one Unified Package & Application Manager for Arch Linux / KDE Plasma (Qt 6 + Kirigami)"
+pkgdesc="Arch Linux package and application manager built with Rust and Tauri"
 arch=('x86_64' 'aarch64')
 url="https://github.com/sadid56/ArchDeck"
 license=('MIT')
-depends=(
-  'qt6-base'
-  'qt6-declarative'
-  'qt6-svg'
-  'kirigami'
-  'kcoreaddons'
-  'ki18n'
-  'kpackage'
-  'kauth'
-  'kstatusnotifieritem'
-  'kwindowsystem'
-  'qqc2-desktop-style'
-  'pacman'
-  'pacman-contrib'
-  'qtermwidget'
-  'sudo'
-  'polkit-kde-agent'
-)
-makedepends=(
-  'cmake'
-  'extra-cmake-modules'
-  'git'
-  'pkgconf'
-)
+options=('!debug')
+depends=('pacman' 'pacman-contrib' 'sudo' 'curl' 'libarchive' 'webkit2gtk-4.1'
+         'libappindicator-gtk3' 'librsvg' 'gtk3' 'systemd' 'xdg-utils')
+makedepends=('git' 'rust' 'pkgconf' 'nodejs' 'pnpm')
 optdepends=(
-  'yay: AUR package management'
-  'paru: AUR package management'
-  'flatpak: Flatpak application support'
-  'squashfs-tools: read icons from Type 2 AppImages'
-  'fwupd: Firmware update management'
-  'reflector: Fastest mirrorlist ranking'
+  'snapper: Root snapshot listing and creation'
+  'dkms: Kernel module diagnostics'
+  'rebuild-detector: Detect packages needing rebuilds'
+  'yay: AUR updates and builds'
+  'paru: AUR updates and builds'
+  'squashfs-tools: Extract PNG icons from type 2 AppImages'
+  'flatpak: Flatpak applications'
+  'fwupd: Firmware updates'
+  'arch-audit: Vulnerability reports'
+  'reflector: Mirror ranking'
+  'meld: Compare pacnew and pacsave files'
 )
 provides=('archdeck')
 conflicts=('archdeck')
 source=("git+${url}.git")
 sha256sums=('SKIP')
-
 if [[ -n ${ARCHDECK_SOURCE_DIR:-} ]]; then
   source=()
   sha256sums=()
 fi
 
 build() {
-  cmake -B build -S "${ARCHDECK_SOURCE_DIR:-ArchDeck}" \
-    -DARCHDECK_VERSION="$pkgver" \
-    -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_INSTALL_PREFIX=/usr
-  cmake --build build -j"$(nproc)"
+  cd "${ARCHDECK_SOURCE_DIR:-$srcdir/ArchDeck}"
+  pnpm install --frozen-lockfile
+  pnpm build
+  export ARCHDECK_VERSION="$pkgver"
+  cargo build --manifest-path core/Cargo.toml --release --locked
 }
 
 check() {
-  ctest --test-dir build --output-on-failure
+  cd "${ARCHDECK_SOURCE_DIR:-$srcdir/ArchDeck}"
+  export ARCHDECK_VERSION="$pkgver"
+  cargo test --manifest-path core/Cargo.toml --release --locked
+  core/target/release/archdeck --version | grep -Fx "archdeck $pkgver"
 }
 
 package() {
-  DESTDIR="$pkgdir" cmake --install build
+  cd "${ARCHDECK_SOURCE_DIR:-$srcdir/ArchDeck}"
+  install -Dm755 core/target/release/archdeck "$pkgdir/usr/bin/archdeck"
+  install -Dm644 packaging/arch/archdeck.desktop "$pkgdir/usr/share/applications/archdeck.desktop"
+  install -Dm644 assets/icon/archdeck_icon.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/archdeck.svg"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

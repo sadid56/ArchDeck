@@ -6,3 +6,9 @@ cmake-build-*/
 .DS_Store
 pkg/
 src/*.pkg.tar.*
+
+node_modules/
+dist/
+core/target/
+core/gen/
+test-results/

@@ -1,0 +1,8 @@
+onlyBuiltDependencies:
+  - esbuild
+
+allowBuilds:
+  esbuild: true
+
+minimumReleaseAgeExclude:
+  - "@tauri-apps/plugin-dialog@2.9.0"

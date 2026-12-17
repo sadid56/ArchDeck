@@ -1,0 +1,50 @@
+{
+  "name": "archdeck",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "description": "Package management for Arch Linux",
+  "author": "Sadid <sadidhasanx@gmail.com>",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "check": "tsc --noEmit",
+    "lint": "pnpm lint:ui && pnpm check && pnpm lint:rust",
+    "tauri": "cd core && ../node_modules/.bin/tauri",
+    "tauri:dev": "cd core && ../node_modules/.bin/tauri dev",
+    "tauri:build": "cd core && ../node_modules/.bin/tauri build",
+    "lint:ui": "oxlint --deny-warnings .",
+    "lint:rust": "cargo clippy --manifest-path core/Cargo.toml --all-targets --locked -- -D warnings",
+    "lint:fix": "oxlint --fix .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5.108.4",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-opener": "^2.7.3",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "lucide-react": "^1.84.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7",
+    "sonner": "^2.0.8"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tauri-apps/cli": "^2.13.0",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "oxlint": "^1.98.0",
+    "prettier": "^3.10.3",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  }
+}

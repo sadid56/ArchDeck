@@ -1,146 +1,116 @@
-name: Build, Test & Release ArchDeck
+name: Arch Linux build, test and release
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   pull_request:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
     inputs:
       bump:
-        description: 'Version bump type'
-        required: false
-        default: 'patch'
+        description: Version bump
         type: choice
-        options:
-          - patch
-          - minor
-          - major
+        default: patch
+        options: [patch, minor, major]
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: archdeck-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  build_and_test:
+  ui:
     runs-on: ubuntu-latest
-    container:
-      image: archlinux:latest
     steps:
-      - name: Update system and install dependencies
-        run: |
-          pacman -Syu --noconfirm \
-            base-devel cmake extra-cmake-modules git pkgconf \
-            qt6-base qt6-declarative qt6-svg \
-            kirigami kcoreaddons ki18n kpackage kauth kstatusnotifieritem kwindowsystem qqc2-desktop-style \
-            pacman qtermwidget pacman-contrib polkit-kde-agent squashfs-tools
-
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Configure CMake
-        run: |
-          cmake -B build -S . \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_PREFIX=/usr
-
-      - name: Build
-        run: |
-          cmake --build build -j"$(nproc)"
-
-      - name: Test and stage the installation
-        run: |
-          QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software ctest --test-dir build --output-on-failure --timeout 30
-          DESTDIR=/tmp/archdeck-stage cmake --install build
-          test -x /tmp/archdeck-stage/usr/bin/archdeck
-          test -s /tmp/archdeck-stage/usr/share/polkit-1/actions/org.archdeck.auth.policy
-
-      - name: Run smoke test
-        run: |
-          tests/smoke.sh /tmp/archdeck-stage/usr/bin/archdeck
-
-  release:
-    needs: build_and_test
-    if: github.event_name != 'pull_request'
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install -g pnpm@12.23.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint:ui
+      - run: pnpm format:check
+      - run: pnpm check
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright test
+  package:
     runs-on: ubuntu-latest
-    container:
-      image: archlinux:latest
+    container: archlinux:latest
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - name: Update system and install build dependencies
+      - name: Install Arch build dependencies
         run: |
-          pacman -Syu --noconfirm \
-            base-devel cmake extra-cmake-modules git pkgconf \
-            qt6-base qt6-declarative qt6-svg \
-            kirigami kcoreaddons ki18n kpackage kauth kstatusnotifieritem kwindowsystem qqc2-desktop-style \
-            pacman qtermwidget pacman-contrib polkit-kde-agent squashfs-tools
-
-      - name: Checkout repository with full tag history
-        uses: actions/checkout@v4
+          pacman -Syu --noconfirm --needed base-devel git rust pnpm nodejs webkit2gtk-4.1 \
+            libappindicator-gtk3 librsvg pacman-contrib sudo xdg-utils xorg-server-xvfb xorg-xauth dbus
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      - name: Detect previous tag and compute next version
+          persist-credentials: false
+      - name: Compute package version
         id: version
+        env:
+          BUMP: ${{ inputs.bump || 'patch' }}
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          git fetch --tags --force
-          LAST_TAG=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)
-          BUMP="${{ github.event.inputs.bump || 'patch' }}"
-
-          if [ -z "$LAST_TAG" ]; then
-            NEW_VER="2.0.0"
-          else
-            CLEAN_VER="${LAST_TAG#v}"
-            IFS='.' read -r MAJOR MINOR PATCH <<< "$CLEAN_VER"
+          last=$(git tag --sort=-v:refname | grep -Em1 '^v[0-9]+\.[0-9]+\.[0-9]+$' || true)
+          version=$(node -p 'require("./package.json").version')
+          if [[ -n "$last" ]]; then
+            IFS=. read -r major minor patch <<< "${last#v}"
             case "$BUMP" in
-              major)
-                MAJOR=$((MAJOR + 1))
-                MINOR=0
-                PATCH=0
-                ;;
-              minor)
-                MINOR=$((MINOR + 1))
-                PATCH=0
-                ;;
-              *)
-                PATCH=$((PATCH + 1))
-                ;;
+              major) next="$((major+1)).0.0" ;;
+              minor) next="$major.$((minor+1)).0" ;;
+              patch) next="$major.$minor.$((patch+1))" ;;
             esac
-            NEW_VER="${MAJOR}.${MINOR}.${PATCH}"
+            version=$(printf '%s\n' "$next" "$version" | sort -V | tail -1)
           fi
-
-          NEW_TAG="v${NEW_VER}"
-          echo "Previous tag: ${LAST_TAG:-none}"
-          echo "Next tag: $NEW_TAG"
-          echo "new_ver=$NEW_VER" >> "$GITHUB_OUTPUT"
-          echo "new_tag=$NEW_TAG" >> "$GITHUB_OUTPUT"
-
-      - name: Build Arch package (.pkg.tar.zst)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Build and test as an unprivileged user
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           useradd -m builder
-          mkdir -p /tmp/pkgbuild/src
-          cp packaging/arch/PKGBUILD /tmp/pkgbuild/PKGBUILD
-          sed -i "s/^pkgver=.*/pkgver=${{ steps.version.outputs.new_ver }}/" /tmp/pkgbuild/PKGBUILD
-          cp -r . /tmp/pkgbuild/src/ArchDeck
-          chown -R builder:builder /tmp/pkgbuild
-          su -s /bin/bash builder -c "cd /tmp/pkgbuild && makepkg --noextract -f --noconfirm"
-
-          mkdir -p /tmp/archdeck-verify
-          bsdtar -xf /tmp/pkgbuild/archdeck-git-${{ steps.version.outputs.new_ver }}-*.pkg.tar.zst -C /tmp/archdeck-verify usr/bin/archdeck
-          QT_QPA_PLATFORM=offscreen /tmp/archdeck-verify/usr/bin/archdeck --version | grep -Fx "archdeck ${{ steps.version.outputs.new_ver }}"
-
-          mkdir -p release-assets
-          cp /tmp/pkgbuild/*.pkg.tar.zst release-assets/
+          mkdir -p /tmp/pkg /tmp/source
+          git archive HEAD | tar -x -C /tmp/source
+          cp packaging/arch/PKGBUILD /tmp/pkg/
+          sed -i "s/^pkgver=.*/pkgver=$VERSION/" /tmp/pkg/PKGBUILD
+          chown -R builder:builder /tmp/pkg /tmp/source
+          runuser -u builder -- bash -ec 'cd /tmp/pkg && ARCHDECK_SOURCE_DIR=/tmp/source makepkg --noconfirm --check'
+          mkdir -p release-assets /tmp/stage
+          cp /tmp/pkg/archdeck-git-"$VERSION"-*.pkg.tar.zst release-assets/
+          bsdtar -xf release-assets/*.pkg.tar.zst -C /tmp/stage
+          test -s /tmp/stage/usr/share/applications/archdeck.desktop
+          /tmp/stage/usr/bin/archdeck --version | grep -Fx "archdeck $VERSION"
+          runuser -u builder -- bash /tmp/source/scripts/smoke.sh /tmp/stage/usr/bin/archdeck
           (cd release-assets && sha256sum *.pkg.tar.zst > SHA256SUMS.txt)
-          ls -lh release-assets/
-
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archdeck
+          path: release-assets/
+          if-no-files-found: error
+  release:
+    needs: [ui, package]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: archdeck
+          path: release-assets
+      - uses: softprops/action-gh-release@v2
         with:
           target_commitish: ${{ github.sha }}
-          tag_name: ${{ steps.version.outputs.new_tag }}
-          name: ArchDeck ${{ steps.version.outputs.new_tag }}
+          tag_name: v${{ needs.package.outputs.version }}
+          name: ArchDeck v${{ needs.package.outputs.version }}
           generate_release_notes: true
           files: |
             release-assets/*.pkg.tar.zst

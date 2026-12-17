@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Deep matte obsidian background -->
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#151C28"/>
+      <stop offset="100%" stop-color="#090D14"/>
+    </linearGradient>
+    <!-- Subtle specular top rim -->
+    <linearGradient id="rimGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.16"/>
+      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.03"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.25"/>
+    </linearGradient>
+    <!-- Modern Arch Blue left/main facet -->
+    <linearGradient id="archLeft" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#1793D1"/>
+    </linearGradient>
+    <!-- Deeper cobalt shadow facet for clean 3D depth -->
+    <linearGradient id="archRight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1793D1"/>
+      <stop offset="100%" stop-color="#0B5F8F"/>
+    </linearGradient>
+    <!-- Crisp deck base bar -->
+    <linearGradient id="deckBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#E2E8F0"/>
+      <stop offset="100%" stop-color="#94A3B8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Squircle Base -->
+  <rect x="24" y="24" width="464" height="464" rx="112" ry="112" fill="url(#bgGrad)"/>
+  <rect x="25.5" y="25.5" width="461" height="461" rx="110.5" ry="110.5" fill="none" stroke="url(#rimGrad)" stroke-width="3"/>
+
+  <!-- Subtle Arch Blue ambient glow -->
+  <circle cx="256" cy="240" r="140" fill="#1793D1" opacity="0.09"/>
+
+  <!-- Modern Faceted Arch Mark (left + right precision planes with inner arch cutout) -->
+  <!-- Left Wing -->
+  <path d="M 256 102 L 130 344 L 188 344 L 256 212 Z" fill="url(#archLeft)"/>
+  <!-- Right Wing -->
+  <path d="M 256 102 L 382 344 L 324 344 L 256 212 Z" fill="url(#archRight)"/>
+
+  <!-- Clean Horizontal Deck Bar beneath the Arch -->
+  <rect x="130" y="372" width="252" height="26" rx="13" fill="url(#deckBar)"/>
+</svg>
