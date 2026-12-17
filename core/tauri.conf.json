@@ -11,6 +11,8 @@
   "app": {
     "windows": [
       {
+        "label": "main",
+        "create": false,
         "title": "ArchDeck",
         "width": 1050,
         "height": 650,

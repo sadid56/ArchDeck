@@ -8,7 +8,7 @@ url="https://github.com/sadid56/ArchDeck"
 license=('MIT')
 options=('!debug')
 depends=('pacman' 'pacman-contrib' 'sudo' 'curl' 'libarchive' 'webkit2gtk-4.1'
-         'libappindicator-gtk3' 'librsvg' 'gtk3' 'systemd' 'xdg-utils')
+         'libappindicator-gtk3' 'librsvg' 'gtk3' 'systemd' 'xdg-utils' 'libnotify')
 makedepends=('git' 'rust' 'pkgconf' 'nodejs' 'pnpm')
 optdepends=(
   'snapper: Root snapshot listing and creation'

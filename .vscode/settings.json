@@ -5,6 +5,7 @@
     "Pacman",
     "Sadid",
     "serde",
-    "tauri"
+    "tauri",
+    "unlisten"
   ]
 }

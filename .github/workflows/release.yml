@@ -49,7 +49,7 @@ jobs:
       - name: Install Arch build dependencies
         run: |
           pacman -Syu --noconfirm --needed base-devel git rust pnpm nodejs webkit2gtk-4.1 \
-            libappindicator-gtk3 librsvg pacman-contrib sudo xdg-utils xorg-server-xvfb xorg-xauth dbus
+            libappindicator-gtk3 librsvg pacman-contrib sudo libnotify xdg-utils xorg-server-xvfb xorg-xauth dbus
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0

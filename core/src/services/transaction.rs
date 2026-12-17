@@ -227,6 +227,14 @@ pub fn execute(app: AppHandle, r: Request) -> Result<String> {
         args[0],
         status.exit_code()
     );
+    if matches!(
+        r.action.as_str(),
+        "upgrade" | "install" | "remove" | "file" | "restore-list" | "self-update"
+    ) {
+        if let Some(bg) = app.try_state::<crate::background::Background>() {
+            bg.refresh();
+        }
+    }
     Ok(format!("{} finished", args[0]))
 }
 

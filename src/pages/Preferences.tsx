@@ -48,8 +48,8 @@ export function Preferences({
               "Check foreign package names against the AUR (shares names with aur.archlinux.org)",
             ],
             ["flatpak", "Flatpak integration"],
-            ["tray", "Minimize to the system tray on close"],
-            ["auto", "Check for system updates in the background"],
+            ["tray", "Close to lightweight tray"],
+            ["auto", "Check Pacman updates in the background"],
           ] as const
         ).map(([key, label]) => (
           <div className="flex justify-between items-center py-4" key={key}>
@@ -75,9 +75,9 @@ export function Preferences({
           </div>
         )}
         <div className="flex justify-between items-center py-4">
-          Start in tray at login
+          Start in lightweight tray at login
           <Switch
-            ariaLabel="Start in tray at login"
+            ariaLabel="Start in lightweight tray at login"
             checked={settings.launch}
             onChange={async (enabled) => {
               await invoke("autostart", { enabled });

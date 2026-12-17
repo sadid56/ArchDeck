@@ -234,6 +234,13 @@ fn updates(source: &str, data: &str) -> Result<Vec<Package>> {
         .collect()
 }
 
+pub fn pacman_updates() -> Result<Vec<Package>> {
+    // Manual and scheduled calls share checkupdates' temporary Pacman database.
+    static CHECK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = CHECK.lock().unwrap_or_else(|err| err.into_inner());
+    updates("Pacman", &read("checkupdates", &["--nocolor"], &[2])?)
+}
+
 fn firmware() -> Result<Vec<Package>> {
     let data = read("fwupdmgr", &["get-updates", "--json"], &[2])?;
     if data.is_empty() {
@@ -273,7 +280,7 @@ pub fn list(r: Request) -> Result<Vec<Package>> {
         ("explore", "Pacman") => repositories(),
         ("explore", "AUR") => aur(&r.query),
         ("installed" | "explore" | "updates", "Flatpak") => flatpak(&r),
-        ("updates", "Pacman") => updates(source, &read("checkupdates", &["--nocolor"], &[2])?),
+        ("updates", "Pacman") => pacman_updates(),
         ("updates", "AUR") => updates(
             source,
             &read(helper(&r.helper)?, &["-Qua", "--color", "never"], &[1])?,

@@ -12,6 +12,12 @@ sudo pacman -U "./archdeck-git-<version>-1-x86_64.pkg.tar.zst"
 
 Replace `<version>` with the release number. Launch `archdeck` as your regular desktop user. Run `archdeck --version` to check the build. Older releases use the Qt interface.
 
+## Lightweight tray
+
+Enable **Close to lightweight tray** in Settings. Closing the main window releases the WebView and its React state. Ordinary window minimization keeps the UI loaded. A pending confirmation or running transaction must finish or be dismissed before closing. Use **Open ArchDeck** in the tray or launch ArchDeck again in the same D-Bus session to reopen Overview. **Quit** stops the app.
+
+**Start in lightweight tray at login** and `archdeck --tray` start without creating a window. Open the UI once after upgrading to sync your existing settings. Optional Pacman checks run in Rust at the selected interval, even without a window. A changed nonzero count triggers an in-app toast or a desktop notification via libnotify. The tray menu also shows the last check status. Desktop notifications and tray visibility depend on your desktop session.
+
 ## System Doctor
 
 Overview summarizes the same diagnostic results as System Doctor. Open a finding for evidence, what to check next and available actions. The default scan uses local data. **Run full scan** adds package file checks, broken links, rebuild candidates and an online advisory lookup. Unavailable tools and incomplete checks are shown separately from passed checks.
@@ -41,7 +47,7 @@ The UI runs without root privileges. The backend constructs program arguments fo
 
 ```sh
 sudo pacman -S --needed base-devel git rust nodejs pnpm webkit2gtk-4.1 \
-  libappindicator-gtk3 librsvg gtk3 pacman-contrib sudo xdg-utils
+  libappindicator-gtk3 librsvg gtk3 pacman-contrib sudo libnotify xdg-utils
 pnpm install --frozen-lockfile
 pnpm tauri:dev
 ```

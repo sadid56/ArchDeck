@@ -16,7 +16,7 @@ import { TransactionDialog } from "./features/TransactionDialog";
 import { ReviewModal } from "./features/Review";
 import { Button } from "./components/ui/Button";
 import { Card } from "./components/ui/Card";
-import { usePackages } from "./hooks/usePackages";
+import { listen } from "@tauri-apps/api/event";
 import { defaults, type Job, type Settings } from "./types";
 
 function loadSettings(): Settings {
@@ -38,19 +38,6 @@ export default function App() {
   const [visible, setVisible] = useState(false);
   const [result, setResult] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
-  const background = usePackages(
-    "updates",
-    "Pacman",
-    settings.helper,
-    "",
-    settings.auto,
-    settings.auto ? settings.interval * 3600000 : undefined,
-  );
-  useEffect(() => {
-    const count = background.data?.length;
-    if (settings.auto && count)
-      showToast({ type: "info", message: count + " system updates available" });
-  }, [background.data, settings.auto]);
   const report = useCallback((e: unknown) => {
     const message = String(e);
     setErrors((old) =>
@@ -72,12 +59,29 @@ export default function App() {
   }, [client, report]);
   useEffect(() => {
     localStorage.setItem("settings", JSON.stringify(settings));
-    void invoke("minimize", { enabled: settings.tray }).catch(report);
+    const { tray, auto, interval, trayIcon } = settings;
+    void invoke("configure_background", {
+      options: { tray, auto, interval, trayIcon },
+    }).catch(report);
   }, [settings, report]);
   useEffect(() => {
-    if (settings.trayIcon)
-      void invoke("tray_icon", { path: settings.trayIcon }).catch(report);
-  }, [settings.trayIcon, report]);
+    const unlisten = listen<number>("system-updates", ({ payload: count }) => {
+      showToast({
+        type: "info",
+        message:
+          count === 1
+            ? "1 system update available"
+            : count + " system updates available",
+      });
+    });
+    return () => {
+      void unlisten.then((fn) => fn()).catch(report);
+    };
+  }, [report]);
+  const protectedWindow = !!job || busy;
+  useEffect(() => {
+    void invoke("guard_window", { active: protectedWindow }).catch(report);
+  }, [protectedWindow, report]);
   const review = useCallback(
     (next: Job) => {
       if (busy) {

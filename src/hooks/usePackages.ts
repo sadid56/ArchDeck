@@ -7,7 +7,6 @@ export function usePackages(
   helper: string,
   query = "",
   enabled = true,
-  interval?: number,
 ) {
   return useQuery({
     queryKey: ["packages", action, source, helper, query],
@@ -16,8 +15,6 @@ export function usePackages(
         request: { action, package: { source }, helper, query },
       }),
     enabled,
-    refetchInterval: interval,
-    refetchIntervalInBackground: true,
   });
 }
 export function useDetails(pkg?: Partial<Package>) {
