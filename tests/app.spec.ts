@@ -70,19 +70,19 @@ test("source failures are visible and logged in Logs dropdown", async ({
   page,
 }) => {
   await page.getByRole("button", { name: "Explore", exact: true }).click();
-  await page.getByRole("button", { name: "All" }).click();
-  await page.getByRole("button", { name: "Flatpak" }).click();
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await page.getByRole("button", { name: "Flatpak", exact: true }).click();
   await expect(
     page.getByRole("alert").filter({ hasText: "Flatpak unavailable" }).first(),
   ).toBeVisible();
   await page.locator("aside").getByText("Logs", { exact: true }).click();
-  await expect(page.locator("pre")).toContainText("boot error line 1");
+  await expect(page.locator("main")).toContainText("boot error line 1");
   await page.getByRole("button", { name: "System Errors (Boot)" }).click();
   await page.getByRole("button", { name: "Pacman Logs" }).click();
-  await expect(page.locator("pre")).toContainText("upgraded example");
+  await expect(page.locator("main")).toContainText("upgraded example");
   await page.getByRole("button", { name: "Pacman Logs" }).click();
   await page.getByRole("button", { name: "App Error Logs" }).click();
-  await expect(page.locator("pre")).toContainText("Flatpak unavailable");
+  await expect(page.locator("main")).toContainText("Flatpak unavailable");
 });
 test("navigation at minimum window size", async ({ page }) => {
   const errors: string[] = [];
@@ -131,9 +131,11 @@ test("services page shows total, running, and failed services and supports resta
   await page.getByRole("button", { name: /Failed/ }).click();
   await expect(page.getByText("NetworkManager.service")).toHaveCount(0);
   await expect(page.getByText("example.service")).toBeVisible();
-  await page.getByRole("button", { name: "Inspect logs" }).click();
-  await expect(page.getByText("Example unit failure log")).toBeVisible();
-  await page.getByRole("button", { name: "Restart" }).click();
+  await page.getByRole("button", { name: /example\.service/i }).click();
+  const modal = page.getByRole("dialog", { name: "example.service" });
+  await expect(modal).toBeVisible();
+  await expect(modal.getByText("Example unit failure log")).toBeVisible();
+  await modal.getByRole("button", { name: "Restart" }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByText("No matching services")).toBeVisible();
 });
@@ -151,6 +153,9 @@ test("clicking package card opens info modal", async ({ page }) => {
   const modal = page.getByRole("dialog", { name: "pacman" });
   await expect(modal).toBeVisible();
   await expect(modal.getByText("Required By")).toBeVisible();
-  await modal.getByRole("button", { name: "Close", exact: true }).click();
+  await modal
+    .getByRole("button", { name: "Close", exact: true })
+    .last()
+    .click();
   await expect(modal).toHaveCount(0);
 });
