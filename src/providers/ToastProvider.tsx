@@ -7,6 +7,7 @@ interface ShowToastOptions {
   type?: ToastType;
   duration?: number;
   description?: string;
+  action?: { label: string; onClick: () => void };
 }
 
 export const showToast = ({
@@ -14,10 +15,12 @@ export const showToast = ({
   type = "info",
   duration = 3000,
   description,
+  action,
 }: ShowToastOptions) => {
   const toastConfig = {
     duration,
     description,
+    action,
   };
 
   switch (type) {

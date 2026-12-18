@@ -11,17 +11,26 @@ test.beforeEach(async ({ page }) => {
  window.transactions=[];
  mockIPC(async(cmd,args)=>{
  if(cmd==="version")return "2.0.0";
- if(cmd==="backup")return {path:"/data/list",created:123,packages:2,missing:window.transactions.length?[]:["firefox"]};
- if(cmd==="diagnose"){
- const kind=args.kind;
- if(kind==="cache")return {level:"info",summary:"420M",details:"/var/cache/pacman/pkg"}
- if(kind==="services"&&!window.transactions.length)return {level:"warning",summary:"Failed system units · 1",details:"example.service loaded failed failed Example"}
- if(kind==="snapshots")return {level:"unsupported",summary:"snapper is not installed",details:""}
- if(kind==="kernel")return {level:"unknown",summary:"Check unavailable",details:"Missing kernel metadata"}
- return {level:"passed",summary:kind+" passed",details:""}
+ if(cmd==="package_icon")return null;
+ if(cmd==="chaotic_status")return {enabled:false,keyring:false,mirrorlist:false};
+ if(cmd==="integrations")return {aur:true,flatpak:true,chaotic_aur:false};
+ if(cmd==="overview_stats")return {cache_size:"420M",orphans_count:0,failed_units:window.transactions.length?0:1,kernel:"6.12.1-arch1-1",uptime:"2h 15m",mem_pct:38,mem_label:"6.1 / 16.0 GiB",disk_pct:45,disk_avail:"120G"};
+ if(cmd==="services")return [
+  {name:"NetworkManager.service",load:"loaded",active:"active",sub:"running",description:"Network Manager",enabled:"enabled"},
+  {name:"example.service",load:"loaded",active:window.transactions.length?"active":"failed",sub:window.transactions.length?"running":"failed",description:"Example Service",enabled:"disabled"}
+ ];
+ if(cmd==="configs")return {files:["/etc/pacman.conf.pacnew","/etc/fstab.pacsave"],skipped:0};
+ if(cmd==="logs"){
+  if(args.unit)return "Example unit failure log";
+  if(args.source==="pacman")return "[2026-12-17] [ALPM] upgraded example (1 -> 2)";
+  if(args.source==="kernel")return "kernel: Linux version 6.12";
+  return "boot error line 1";
  }
- if(cmd==="journal")return "Example failure"
- if(cmd==="history")return ["[today] [ALPM] upgraded example (1 -> 2)"]
+ if(cmd==="list_page"){
+ const source=args.request.source;
+ if(source==="Flatpak")throw new Error("Flatpak unavailable");
+ return {items:[{id:"pacman",name:"pacman",version:"7.1.0",source:source==="All"?"Pacman":source,repo:"core",installed:true,scope:"",description:"Package manager"}],total:1,page:1,total_pages:1}
+ }
  if(cmd==="list"){
  const source=args.request.package.source;
  if(source==="Flatpak")throw new Error("Flatpak unavailable");
@@ -31,7 +40,9 @@ test.beforeEach(async ({ page }) => {
  if(cmd==="news")return [{title:"Manual intervention required",link:"https://archlinux.org/news/test/"}]
  if(cmd==="details")return window.invalidInfo?"Missing dependency data":"Required By     : base"
  if(cmd==="transaction"){window.transactions.push(args.request);return "Complete"}
- if(cmd==="audit")return "Inactive"
+ if(cmd==="audit")return "Inactive";
+ if(cmd==="maintenance_stats")return {cache_size:"420M",orphans_count:0,journal_size:"120M",mirror_age_days:2,db_locked:false};
+ if(cmd==="security_status")return {firewalls:[{name:"ufw",active:"inactive",load:"loaded"}],permissions:[{path:"/etc/shadow",ok:true,detail:"UID 0 · 0000"}],arch_audit_installed:false};
  },{shouldMockEvents:true})
  ` + (await original.text()),
     });
@@ -41,26 +52,36 @@ test.beforeEach(async ({ page }) => {
 });
 test("removal requires review and supports cancellation", async ({ page }) => {
   await page.getByRole("button", { name: "Installed", exact: true }).click();
-  await page.getByRole("button", { name: "Remove" }).click();
+  await page.getByText("pacman", { exact: true }).first().click();
+  await page.getByRole("button", { name: "Uninstall" }).click();
   await expect(page.getByText("Required by base")).toBeVisible();
   await page.getByText("Cancel").click();
   expect(await page.evaluate("window.transactions")).toEqual([]);
-  await page.getByRole("button", { name: "Remove" }).click();
+  await page.getByText("pacman", { exact: true }).first().click();
+  await page.getByRole("button", { name: "Uninstall" }).click();
   await page
     .getByRole("alertdialog")
     .getByRole("button", { name: "Remove", exact: true })
     .click();
   await expect.poll(() => page.evaluate("window.transactions.length")).toBe(1);
-  await page.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
-test("source failures are visible and logged", async ({ page }) => {
+test("source failures are visible and logged in Logs dropdown", async ({
+  page,
+}) => {
   await page.getByRole("button", { name: "Explore", exact: true }).click();
-  await page.getByRole("tab", { name: "Flatpak" }).click();
+  await page.getByRole("button", { name: "All" }).click();
+  await page.getByRole("button", { name: "Flatpak" }).click();
   await expect(
     page.getByRole("alert").filter({ hasText: "Flatpak unavailable" }).first(),
   ).toBeVisible();
-  await page.getByText("Error logs").click();
+  await page.locator("aside").getByText("Logs", { exact: true }).click();
+  await expect(page.locator("pre")).toContainText("boot error line 1");
+  await page.getByRole("button", { name: "System Errors (Boot)" }).click();
+  await page.getByRole("button", { name: "Pacman Logs" }).click();
+  await expect(page.locator("pre")).toContainText("upgraded example");
+  await page.getByRole("button", { name: "Pacman Logs" }).click();
+  await page.getByRole("button", { name: "App Error Logs" }).click();
   await expect(page.locator("pre")).toContainText("Flatpak unavailable");
 });
 test("navigation at minimum window size", async ({ page }) => {
@@ -73,21 +94,14 @@ test("navigation at minimum window size", async ({ page }) => {
     "Installed",
     "Updates",
     "Local installer",
-    "System Doctor",
-    "System integrity",
-    "Kernel & Drivers",
     "Services",
     "Configuration",
-    "Backup & Recovery",
-    "History",
-    "System Logs",
     "Maintenance",
     "Security",
-    "Error logs",
+    "Logs",
     "Settings",
   ]) {
     await page.locator("aside").getByText(label, { exact: true }).click();
-    await expect(page.locator("main h1")).toHaveText(label);
     await expect(page.locator("header")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Terminal" })).toHaveCount(0);
     expect(
@@ -101,58 +115,42 @@ test("navigation at minimum window size", async ({ page }) => {
 test("missing dependency metadata blocks removal", async ({ page }) => {
   await page.evaluate("window.invalidInfo=true");
   await page.locator("aside").getByText("Installed").click();
-  await page.getByRole("button", { name: "Remove" }).click();
+  await page.getByText("pacman", { exact: true }).first().click();
+  await page.getByRole("button", { name: "Uninstall" }).click();
   const modal = page.getByRole("alertdialog");
   await expect(modal).toContainText("Could not verify reverse dependencies");
   await expect(modal.getByRole("button", { name: "Remove" })).toHaveCount(0);
   expect(await page.evaluate("window.transactions")).toEqual([]);
 });
-test("doctor keeps unavailable checks separate and rechecks failed services", async ({
+test("services page shows total, running, and failed services and supports restart", async ({
   page,
 }) => {
-  await page.getByRole("button", { name: /Failed system units/ }).click();
-  await page.getByText("Inspect logs").click();
-  await expect(page.getByText("Example failure")).toBeVisible();
-  await page.getByText("Restart", { exact: true }).click();
-  expect(await page.evaluate("window.transactions")).toEqual([]);
-  await page.getByText("Continue", { exact: true }).click();
-  await page.getByText("Done", { exact: true }).click();
-  await expect(page.getByText("services passed")).toBeVisible();
-  await page.getByRole("tab", { name: "Unavailable" }).click();
-  await expect(page.getByText("snapper is not installed")).toBeVisible();
-  await expect(page.getByText("Check unavailable")).toBeVisible();
-  await expect(page.getByText("services passed")).toHaveCount(0);
+  await page.locator("aside").getByText("Services", { exact: true }).click();
+  await expect(page.getByText("NetworkManager.service")).toBeVisible();
+  await expect(page.getByText("example.service")).toBeVisible();
+  await page.getByRole("button", { name: /Failed/ }).click();
+  await expect(page.getByText("NetworkManager.service")).toHaveCount(0);
+  await expect(page.getByText("example.service")).toBeVisible();
+  await page.getByRole("button", { name: "Inspect logs" }).click();
+  await expect(page.getByText("Example unit failure log")).toBeVisible();
+  await page.getByRole("button", { name: "Restart" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByText("No matching services")).toBeVisible();
 });
-test("package restore only submits the reviewed missing list and records activity", async ({
-  page,
-}) => {
-  await page.getByText("Backup & Recovery", { exact: true }).click();
-  await page.getByText("Review restore").click();
-  await expect(page.getByRole("alertdialog")).toContainText("firefox");
-  expect(await page.evaluate("window.transactions")).toEqual([]);
-  await page.getByText("Continue", { exact: true }).click();
-  await page.getByText("Done", { exact: true }).click();
-  expect(await page.evaluate("window.transactions[0]")).toMatchObject({
-    action: "restore-list",
-    query: "firefox",
-  });
-  await expect(
-    page.getByText("All saved packages are installed."),
-  ).toBeVisible();
-  await page.getByText("History", { exact: true }).click();
-  await expect(page.getByText(/upgraded example/)).toBeVisible();
-  await page.getByRole("tab", { name: "ArchDeck" }).click();
-  await expect(page.getByText("restore-list")).toBeVisible();
+test("configuration page lists pacnew and pacsave files", async ({ page }) => {
+  await page
+    .locator("aside")
+    .getByText("Configuration", { exact: true })
+    .click();
+  await expect(page.getByText("/etc/pacman.conf.pacnew")).toBeVisible();
+  await expect(page.getByText("/etc/fstab.pacsave")).toBeVisible();
 });
-test("full scan includes on-demand checks without running repairs", async ({
-  page,
-}) => {
-  await page.locator("aside").getByText("System Doctor").click();
-  await page.getByRole("tab", { name: "Not run" }).click();
-  await expect(page.getByText("Package files", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Run full scan" }).click();
-  await expect(page.getByText("No checks match this filter.")).toBeVisible();
-  await page.getByRole("tab", { name: "All" }).click();
-  await expect(page.getByText("files passed", { exact: true })).toBeVisible();
-  expect(await page.evaluate("window.transactions")).toEqual([]);
+test("clicking package card opens info modal", async ({ page }) => {
+  await page.locator("aside").getByText("Installed", { exact: true }).click();
+  await page.getByText("pacman", { exact: true }).first().click();
+  const modal = page.getByRole("dialog", { name: "pacman" });
+  await expect(modal).toBeVisible();
+  await expect(modal.getByText("Required By")).toBeVisible();
+  await modal.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(modal).toHaveCount(0);
 });

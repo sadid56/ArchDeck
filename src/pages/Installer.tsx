@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
-import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { open } from "@tauri-apps/plugin-dialog";
 import { FileUp } from "lucide-react";
-import { Card } from "../components/ui/Card";
-import { Button } from "../components/ui/Button";
-import type { Review } from "../types";
+import { useCallback, useEffect, useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import type { Review } from "@/types";
 export function Installer({ review }: { review: Review }) {
   const [hover, setHover] = useState(false);
+
   const choose = useCallback(
     (id: string) => {
       review({
@@ -19,6 +20,7 @@ export function Installer({ review }: { review: Review }) {
     },
     [review],
   );
+
   useEffect(() => {
     const subscription = getCurrentWebview().onDragDropEvent(({ payload }) => {
       setHover(payload.type === "over" || payload.type === "enter");
@@ -28,6 +30,7 @@ export function Installer({ review }: { review: Review }) {
       void subscription.then((fn) => fn());
     };
   }, [choose]);
+
   return (
     <Card
       className={

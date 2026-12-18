@@ -7,7 +7,7 @@ An Arch Linux diagnostics, package and maintenance application built with Rust, 
 Download the package from [GitHub Releases](https://github.com/sadid56/ArchDeck/releases). In the download directory run
 
 ```sh
-sudo pacman -U "./archdeck-git-<version>-1-x86_64.pkg.tar.zst"
+sudo pacman -U "./archdeck-<version>-1-x86_64.pkg.tar.zst"
 ```
 
 Replace `<version>` with the release number. Launch `archdeck` as your regular desktop user. Run `archdeck --version` to check the build. Older releases use the Qt interface.

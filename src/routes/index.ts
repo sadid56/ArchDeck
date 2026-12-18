@@ -1,13 +1,7 @@
 import {
   LayoutGrid,
-  Stethoscope,
-  History,
-  Shield,
-  Cpu,
   Cog,
   FileCog,
-  ArchiveRestore,
-  Logs,
   Compass,
   Package,
   ArrowDownToLine,
@@ -16,21 +10,16 @@ import {
   ShieldCheck,
   ScrollText,
 } from "lucide-react";
+
 export const sidebarItems = [
   { label: "Overview", icon: LayoutGrid, path: "/" },
-  { label: "System Doctor", icon: Stethoscope, path: "/doctor" },
   { label: "Explore", icon: Compass, path: "/explore" },
   { label: "Installed", icon: Package, path: "/installed" },
   { label: "Updates", icon: RefreshCw, path: "/updates" },
   { label: "Local installer", icon: ArrowDownToLine, path: "/installer" },
-  { label: "System integrity", icon: Shield, path: "/integrity" },
-  { label: "Kernel & Drivers", icon: Cpu, path: "/kernel" },
   { label: "Services", icon: Cog, path: "/services" },
   { label: "Configuration", icon: FileCog, path: "/configuration" },
   { label: "Maintenance", icon: Wrench, path: "/maintenance" },
   { label: "Security", icon: ShieldCheck, path: "/security" },
-  { label: "Backup & Recovery", icon: ArchiveRestore, path: "/recovery" },
-  { label: "History", icon: History, path: "/history" },
-  { label: "System Logs", icon: Logs, path: "/journal" },
-  { label: "Error logs", icon: ScrollText, path: "/logs" },
+  { label: "Logs", icon: ScrollText, path: "/logs" },
 ];

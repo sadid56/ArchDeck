@@ -1,5 +1,5 @@
 # Maintainer: Sadid <sadidhasanx@gmail.com>
-pkgname=archdeck-git
+pkgname=archdeck
 pkgver=2.0.0
 pkgrel=1
 pkgdesc="Arch Linux package and application manager built with Rust and Tauri"
@@ -23,8 +23,8 @@ optdepends=(
   'reflector: Mirror ranking'
   'meld: Compare pacnew and pacsave files'
 )
-provides=('archdeck')
-conflicts=('archdeck')
+conflicts=('archdeck-git')
+replaces=('archdeck-git')
 source=("git+${url}.git")
 sha256sums=('SKIP')
 if [[ -n ${ARCHDECK_SOURCE_DIR:-} ]]; then

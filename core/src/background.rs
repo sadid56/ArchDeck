@@ -1,5 +1,5 @@
 //! Settings and the Pacman timer must outlive the main WebView.
-use crate::services::{packages, preferences, run};
+use crate::services::{packages, preferences};
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -132,6 +132,38 @@ pub fn guard_window(state: tauri::State<Background>, active: bool) {
     state.reviewing.store(active, Ordering::Release);
 }
 
+pub fn send_update_notification(app: AppHandle, title: String, body: String) {
+    let _ = std::thread::Builder::new()
+        .name("notify-updates".into())
+        .spawn(move || {
+            let out = std::process::Command::new("/usr/bin/notify-send")
+                .args([
+                    "--app-name=ArchDeck",
+                    "--icon=archdeck",
+                    "--action=default=Open Updates",
+                    &title,
+                    &body,
+                ])
+                .output();
+            match out {
+                Ok(output) if output.status.success() => {
+                    let action = String::from_utf8_lossy(&output.stdout);
+                    if action.trim() == "default" {
+                        crate::restore_to(&app, Some("/updates"));
+                    }
+                }
+                Ok(output) => {
+                    eprintln!(
+                        "Desktop notification failed ({}): {}",
+                        output.status,
+                        String::from_utf8_lossy(&output.stderr).trim()
+                    );
+                }
+                Err(err) => eprintln!("Desktop notification unavailable: {err}"),
+            }
+        });
+}
+
 fn next_wait(succeeded: bool, retried: &mut bool, interval: Duration) -> Duration {
     if succeeded {
         *retried = false;
@@ -150,6 +182,7 @@ fn worker(app: AppHandle, status: MenuItem<Wry>, rx: Receiver<Command>) {
         Ok(Command::Refresh) => None,
         Err(_) => return,
     };
+    let mut previous = None;
     loop {
         let Some(interval) = current_schedule else {
             let _ = status.set_text("Update checks off");
@@ -162,7 +195,6 @@ fn worker(app: AppHandle, status: MenuItem<Wry>, rx: Receiver<Command>) {
                 Err(_) => return,
             }
         };
-        let mut previous = None;
         let mut retried = false;
         loop {
             let _ = status.set_text("Checking for updates…");
@@ -195,12 +227,8 @@ fn worker(app: AppHandle, status: MenuItem<Wry>, rx: Receiver<Command>) {
                     if count > 0 && previous != Some(count) {
                         if app.get_webview_window("main").is_some() {
                             let _ = app.emit_to("main", "system-updates", count);
-                        } else if let Err(e) = run(
-                            "notify-send",
-                            &["--app-name=ArchDeck", "ArchDeck", &message],
-                        ) {
-                            eprintln!("Desktop notification unavailable: {e}");
                         }
+                        send_update_notification(app.clone(), "ArchDeck".into(), message);
                     }
                     previous = Some(count);
                     true

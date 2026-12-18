@@ -1,7 +1,7 @@
-import { AlertModal } from "../components/ui/AlertModal";
-import { Status } from "../components/Status";
-import { useDetails } from "../hooks/usePackages";
-import type { Job } from "../types";
+import { Status } from "@/components/Status";
+import { AlertModal } from "@/components/ui/AlertModal";
+import { useDetails } from "@/hooks/usePackages";
+import type { Job } from "@/types";
 export function ReviewModal({
   job,
   cancel,
@@ -16,6 +16,7 @@ export function ReviewModal({
   const check = removal && (pkg?.source === "Pacman" || pkg?.source === "AUR");
   const info = useDetails(check ? { ...pkg, source: "Pacman" } : undefined);
   const dependents = info.data?.match(/^Required By\s*:\s*(.+)$/m)?.[1];
+
   return (
     <AlertModal
       isOpen

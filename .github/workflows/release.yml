@@ -84,7 +84,7 @@ jobs:
           chown -R builder:builder /tmp/pkg /tmp/source
           runuser -u builder -- bash -ec 'cd /tmp/pkg && ARCHDECK_SOURCE_DIR=/tmp/source makepkg --noconfirm --check'
           mkdir -p release-assets /tmp/stage
-          cp /tmp/pkg/archdeck-git-"$VERSION"-*.pkg.tar.zst release-assets/
+          cp /tmp/pkg/archdeck-"$VERSION"-*.pkg.tar.zst release-assets/
           bsdtar -xf release-assets/*.pkg.tar.zst -C /tmp/stage
           test -s /tmp/stage/usr/share/applications/archdeck.desktop
           /tmp/stage/usr/bin/archdeck --version | grep -Fx "archdeck $VERSION"

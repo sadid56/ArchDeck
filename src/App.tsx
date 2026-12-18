@@ -1,23 +1,23 @@
-import { recordActivity } from "./features/activity";
-import { Doctor, History } from "./pages/Doctor";
-import { useState, useEffect, useCallback } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { Routes, Route, useLocation } from "react-router-dom";
-import { LeftSidebar } from "./layout/LeftSidebar";
-import { sidebarItems } from "./routes";
-import { ToastProvider, showToast } from "./providers/ToastProvider";
-import { Overview, Maintenance, Security } from "./pages/System";
-import { Packages } from "./pages/Packages";
-import { Updates } from "./pages/Updates";
-import { Installer } from "./pages/Installer";
-import { Preferences } from "./pages/Preferences";
-import { TransactionDialog } from "./features/TransactionDialog";
-import { ReviewModal } from "./features/Review";
-import { Button } from "./components/ui/Button";
-import { Card } from "./components/ui/Card";
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { defaults, type Job, type Settings } from "./types";
+import { useCallback, useEffect, useState } from "react";
+import { Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { ReviewModal } from "@/common/Review";
+import { TransactionDialog } from "@/common/TransactionDialog";
+import { LeftSidebar } from "@/layout/LeftSidebar";
+import { Configuration } from "@/pages/Configuration";
+import { Installer } from "@/pages/Installer";
+import { Logs } from "@/pages/Logs";
+import { Maintenance } from "@/pages/Maintenance";
+import { Packages } from "@/pages/Packages";
+import { Preferences } from "@/pages/Preferences";
+import { Security } from "@/pages/Security";
+import { Services } from "@/pages/Services";
+import { Overview } from "@/pages/System";
+import { Updates } from "@/pages/Updates";
+import { ToastProvider, showToast } from "@/providers/ToastProvider";
+import { defaults, type Job, type Settings } from "@/types";
 
 function loadSettings(): Settings {
   try {
@@ -31,6 +31,7 @@ function loadSettings(): Settings {
 }
 export default function App() {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const client = useQueryClient();
   const [settings, save] = useState(loadSettings);
   const [job, setJob] = useState<Job>();
@@ -65,19 +66,18 @@ export default function App() {
     }).catch(report);
   }, [settings, report]);
   useEffect(() => {
-    const unlisten = listen<number>("system-updates", ({ payload: count }) => {
-      showToast({
-        type: "info",
-        message:
-          count === 1
-            ? "1 system update available"
-            : count + " system updates available",
-      });
+    void invoke<string | null>("take_pending_route")
+      .then((route) => {
+        if (route) navigate(route);
+      })
+      .catch(() => {});
+    const unlistenNav = listen<string>("navigate", ({ payload: route }) => {
+      if (route) navigate(route);
     });
     return () => {
-      void unlisten.then((fn) => fn()).catch(report);
+      void unlistenNav.then((fn) => fn()).catch(() => {});
     };
-  }, [report]);
+  }, [navigate]);
   const protectedWindow = !!job || busy;
   useEffect(() => {
     void invoke("guard_window", { active: protectedWindow }).catch(report);
@@ -116,34 +116,17 @@ export default function App() {
       report(e);
     } finally {
       setBusy(false);
-      try {
-        recordActivity(job, succeeded);
-      } catch {
-        report("Activity history could not be saved");
-      }
+      setVisible(false);
       await client.invalidateQueries();
-      if (succeeded && job.action === "restore-list") {
-        const current = client.getQueryData<{ missing: string[] }>(["backup"]);
-        if (client.getQueryState(["backup"])?.status !== "success" || !current)
-          report("Unable to verify package inventory");
-        else if (current.missing.length)
-          report("Some saved packages are still missing");
-        else
-          showToast({
-            type: "success",
-            message: "All saved packages are now installed",
-          });
-      }
       if (succeeded && job.action === "restart") {
-        const service = client.getQueryData<{ level: string; details: string }>(
-          ["doctor", "services"],
-        );
-        if (!service || !["warning", "passed"].includes(service.level))
-          report("Could not verify service state");
+        const units = client.getQueryData<
+          { name: string; active: string; sub: string }[]
+        >(["services"]);
+        const restarted = units?.find((u) => u.name === job.package?.id);
+        if (!units) report("Could not verify service state");
         else if (
-          service.details
-            .split("\n")
-            .some((line) => line.trim().split(/\s+/)[0] === job.package?.id)
+          restarted &&
+          (restarted.active === "failed" || restarted.sub === "failed")
         )
           report("The service still appears in failed units");
         else
@@ -162,10 +145,6 @@ export default function App() {
       <main className="flex flex-col flex-1 min-w-0">
         <div className="flex-1 overflow-y-auto" key={pathname}>
           <div className="max-w-6xl mx-auto p-6 space-y-4">
-            <h1 className="font-semibold tracking-tight text-xl mb-5">
-              {sidebarItems.find((item) => item.path === pathname)?.label ||
-                "Settings"}
-            </h1>
             <Routes>
               <Route path="/" element={<Overview settings={settings} />} />
               {["installed", "explore"].map((page) => (
@@ -175,22 +154,11 @@ export default function App() {
                   element={<Packages page={page} {...props} />}
                 />
               ))}
-              <Route path="/doctor" element={<Doctor review={review} />} />
-              <Route path="/history" element={<History />} />
-              {Object.entries({
-                integrity: "Integrity",
-                kernel: "Kernel & Drivers",
-                services: "Services",
-                configuration: "Configuration",
-                recovery: "Backup & Recovery",
-                journal: "System Logs",
-              }).map(([path, group]) => (
-                <Route
-                  key={path}
-                  path={"/" + path}
-                  element={<Doctor key={path} group={group} review={review} />}
-                />
-              ))}
+              <Route path="/services" element={<Services review={review} />} />
+              <Route
+                path="/configuration"
+                element={<Configuration review={review} />}
+              />
               <Route path="/updates" element={<Updates {...props} />} />
               <Route
                 path="/maintenance"
@@ -214,21 +182,7 @@ export default function App() {
               <Route
                 path="/logs"
                 element={
-                  <Card className="space-y-3">
-                    {errors.length ? (
-                      <Button onClick={() => setErrors([])}>Clear logs</Button>
-                    ) : (
-                      "No errors this session."
-                    )}
-                    {errors.map((e, i) => (
-                      <pre
-                        key={i}
-                        className="whitespace-pre-wrap break-all select-text text-text-secondary"
-                      >
-                        {e}
-                      </pre>
-                    ))}
-                  </Card>
+                  <Logs errors={errors} clearErrors={() => setErrors([])} />
                 }
               />
             </Routes>

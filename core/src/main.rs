@@ -24,15 +24,38 @@ fn open_main(app: &tauri::AppHandle) -> tauri::Result<()> {
         Ok(())
     }
 }
-fn restore(app: &tauri::AppHandle) {
+static PENDING_ROUTE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+pub fn restore_to(app: &tauri::AppHandle, route: Option<&str>) {
+    if let Some(path) = route {
+        if let Ok(mut guard) = PENDING_ROUTE.lock() {
+            *guard = Some(path.to_string());
+        }
+    }
     let handle = app.clone();
+    let target = route.map(String::from);
     if let Err(err) = app.run_on_main_thread(move || {
         if let Err(err) = open_main(&handle) {
-            eprintln!("Cannot open ArchDeck: {err}")
+            eprintln!("Cannot open ArchDeck: {err}");
+            return;
+        }
+        if let Some(path) = target {
+            use tauri::Emitter;
+            let _ = handle.emit_to("main", "navigate", path);
         }
     }) {
         eprintln!("Cannot schedule window restore: {err}")
     }
+}
+fn restore(app: &tauri::AppHandle) {
+    restore_to(app, None);
+}
+#[tauri::command]
+fn take_pending_route() -> Option<String> {
+    PENDING_ROUTE
+        .lock()
+        .ok()
+        .and_then(|mut guard| guard.take())
 }
 
 static SMOKE_REOPEN: AtomicBool = AtomicBool::new(false);
@@ -78,11 +101,7 @@ fn main() {
                 MenuItem::with_id(app, "status", "Update checks off", false, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show, &status, &quit])?;
             TrayIconBuilder::with_id("archdeck")
-                .icon(
-                    app.default_window_icon()
-                        .ok_or("Missing ArchDeck icon")?
-                        .clone(),
-                )
+                .icon(services::preferences::default_tray_icon()?)
                 .menu(&menu)
                 .on_menu_event(|app, event| {
                     if event.id() == "quit" && !protected(app) {
@@ -115,13 +134,25 @@ fn main() {
             commands::version,
             commands::release,
             commands::list,
+            commands::list_page,
             commands::details,
-            commands::backup,
-            commands::diagnose,
-            commands::history,
-            commands::journal,
+            commands::package_icon,
+            commands::chaotic_status,
+            commands::integrations,
+            commands::overview_stats,
+            commands::maintenance_stats,
+            commands::mirrors,
+            commands::services,
+            commands::configs,
+            commands::config_diff,
+            commands::logs,
             commands::news,
             commands::audit,
+            commands::security_status,
+            commands::firewall_details,
+            commands::arch_audit,
+            commands::notify_desktop,
+            take_pending_route,
             commands::transaction,
             commands::input,
             commands::resize

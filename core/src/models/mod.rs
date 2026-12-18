@@ -11,6 +11,7 @@ pub struct Package {
     pub repo: String,
     pub scope: String,
     pub installed: bool,
+    pub installed_from: String,
 }
 
 impl Package {
@@ -32,4 +33,25 @@ pub struct Request {
     pub package: Package,
     pub helper: String,
     pub query: String,
+}
+
+#[derive(Deserialize, Debug, Default)]
+#[serde(default)]
+pub struct PageRequest {
+    pub action: String,
+    pub source: String,
+    pub helper: String,
+    pub query: String,
+    pub page: usize,
+    pub page_size: usize,
+    pub flatpak: bool,
+    pub identify: bool,
+}
+
+#[derive(Serialize, Debug)]
+pub struct PageResponse {
+    pub items: Vec<Package>,
+    pub total: usize,
+    pub page: usize,
+    pub total_pages: usize,
 }

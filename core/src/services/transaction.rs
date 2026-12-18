@@ -31,7 +31,7 @@ fn plan(r: &Request) -> Result<Vec<String>> {
         validate(id)?
     }
     let args = match (action, p.source.as_str()) {
-        ("install", "Pacman") => {
+        ("install", "Pacman" | "Chaotic-AUR") => {
             validate(&p.repo)?;
             return Ok(vec![
                 "sudo".into(),
@@ -43,7 +43,9 @@ fn plan(r: &Request) -> Result<Vec<String>> {
             ]);
         }
         ("install", "AUR") => vec![helper(&r.helper)?, "-S", "--needed", "--", id],
-        ("remove", "Pacman" | "AUR") => vec!["sudo", "/usr/bin/pacman", "-Rs", "--", id],
+        ("remove", "Pacman" | "AUR" | "Chaotic-AUR") => {
+            vec!["sudo", "/usr/bin/pacman", "-Rs", "--", id]
+        }
         ("install", "Flatpak") => {
             validate(&p.repo)?;
             vec!["flatpak", "install", scope(&p.scope)?, &p.repo, id]
@@ -52,6 +54,19 @@ fn plan(r: &Request) -> Result<Vec<String>> {
         ("upgrade", "Pacman") => vec!["sudo", "/usr/bin/pacman", "-Syu"],
         ("upgrade", "AUR") => vec![helper(&r.helper)?, "-Sua"],
         ("upgrade", "Flatpak") => vec!["flatpak", "update"],
+        ("upgrade", "All") => {
+            let mut steps = Vec::new();
+            let h = helper(&r.helper)?;
+            if Path::new("/usr/bin").join(h).is_file() {
+                steps.push(format!("/usr/bin/{h} -Syu"));
+            } else {
+                steps.push("sudo /usr/bin/pacman -Syu".into());
+            }
+            if r.query == "flatpak" && Path::new("/usr/bin/flatpak").is_file() {
+                steps.push("/usr/bin/flatpak update".into());
+            }
+            return Ok(vec!["sh".into(), "-c".into(), steps.join(" && ")]);
+        }
         ("firmware", "Firmware") => vec!["fwupdmgr", "update", id],
         ("file", _) => {
             ensure!(
@@ -66,23 +81,56 @@ fn plan(r: &Request) -> Result<Vec<String>> {
             );
             vec!["sudo", "/usr/bin/pacman", "-U", "--", id]
         }
-        ("restore-list", _) => return super::backup::restore(&r.query),
-        ("restart", _) => {
-            super::doctor::failed_service(id)?;
+        ("restart" | "service-restart", _) => {
+            super::system::valid_service(id)?;
             vec!["sudo", "/usr/bin/systemctl", "restart", "--", id]
         }
-        ("snapshot", _) => vec![
-            "sudo",
-            "/usr/bin/snapper",
-            "-c",
-            "root",
-            "create",
-            "--description",
-            "ArchDeck manual snapshot",
-            "--print-number",
-        ],
+        ("service-start", _) => {
+            super::system::valid_service(id)?;
+            vec!["sudo", "/usr/bin/systemctl", "start", "--", id]
+        }
+        ("service-stop", _) => {
+            super::system::valid_service(id)?;
+            vec!["sudo", "/usr/bin/systemctl", "stop", "--", id]
+        }
+        ("service-enable", _) => {
+            super::system::valid_service(id)?;
+            vec!["sudo", "/usr/bin/systemctl", "enable", "--", id]
+        }
+        ("service-disable", _) => {
+            super::system::valid_service(id)?;
+            vec!["sudo", "/usr/bin/systemctl", "disable", "--", id]
+        }
+        ("db-check", _) => vec!["sudo", "/usr/bin/pacman", "-Dk"],
+        ("db-unlock", _) => {
+            let db = super::run("pacman-conf", &["DBPath"])?;
+            let lock = Path::new(db.trim()).join("db.lck");
+            ensure!(lock.is_absolute(), "Invalid database path");
+            return Ok(vec![
+                "sudo".into(),
+                "/usr/bin/rm".into(),
+                "-f".into(),
+                "--".into(),
+                lock.display().to_string(),
+            ]);
+        }
+        ("config-use-new", _) => {
+            let base = super::system::valid_config_merge(id)?;
+            return Ok(vec![
+                "sudo".into(),
+                "/usr/bin/mv".into(),
+                "-f".into(),
+                "--".into(),
+                id.into(),
+                base,
+            ]);
+        }
+        ("config-remove", _) => {
+            super::system::valid_config_merge(id)?;
+            vec!["sudo", "/usr/bin/rm", "-f", "--", id]
+        }
         ("cache", _) => vec!["sudo", "/usr/bin/paccache", "-rk2"],
-        ("journal", _) => vec!["sudo", "/usr/bin/journalctl", "--vacuum-time=2weeks"],
+        ("journal", _) => vec!["sudo", "/usr/bin/journalctl", "--vacuum-size=50M"],
         ("keys", _) => vec!["sudo", "/usr/bin/pacman-key", "--refresh-keys"],
         ("mirrors", _) => vec![
             "sudo",
@@ -111,6 +159,18 @@ fn plan(r: &Request) -> Result<Vec<String>> {
             }
             return Ok(args);
         }
+        ("chaotic-enable", _) => vec![
+            "sudo",
+            "/usr/bin/sh",
+            "-c",
+            "pacman-key --recv-key 3056513887B78AEB --keyserver keyserver.ubuntu.com && pacman-key --lsign-key 3056513887B78AEB && pacman -U 'https://cdn-mirror.chaotic.cx/chaotic-aur/chaotic-keyring.pkg.tar.zst' 'https://cdn-mirror.chaotic.cx/chaotic-aur/chaotic-mirrorlist.pkg.tar.zst' && (grep -q '^\\[chaotic-aur\\]' /etc/pacman.conf || printf '\\n[chaotic-aur]\\nInclude = /etc/pacman.d/chaotic-mirrorlist\\n' >> /etc/pacman.conf) && pacman -Sy",
+        ],
+        ("chaotic-disable", _) => vec![
+            "sudo",
+            "/usr/bin/sh",
+            "-c",
+            "sed -i '/^\\[chaotic-aur\\]/,+1d' /etc/pacman.conf && pacman -Sy",
+        ],
         ("self-update", _) => {
             let path = std::env::current_exe()?;
             let owner = super::run(
@@ -153,6 +213,30 @@ fn plan(r: &Request) -> Result<Vec<String>> {
                 id.into(),
             ]);
         }
+        ("ufw-enable", _) => vec!["sudo", "/usr/bin/ufw", "--force", "enable"],
+        ("ufw-disable", _) => vec!["sudo", "/usr/bin/ufw", "disable"],
+        ("ufw-add", _) => {
+            let rule_action = r.package.scope.as_str();
+            super::system::valid_ufw_rule(rule_action, id)?;
+            return Ok(vec![
+                "sudo".into(),
+                "/usr/bin/ufw".into(),
+                rule_action.into(),
+                id.into(),
+            ]);
+        }
+        ("ufw-delete", _) => {
+            let rule_action = r.package.scope.as_str();
+            super::system::valid_ufw_rule(rule_action, id)?;
+            return Ok(vec![
+                "sudo".into(),
+                "/usr/bin/ufw".into(),
+                "--force".into(),
+                "delete".into(),
+                rule_action.into(),
+                id.into(),
+            ]);
+        }
         _ => bail!("Invalid action or package source"),
     };
     Ok(args.into_iter().map(String::from).collect())
@@ -164,9 +248,6 @@ pub fn execute(app: AppHandle, r: Request) -> Result<String> {
         .busy
         .try_lock()
         .map_err(|_| anyhow::anyhow!("A transaction is already running"))?;
-    if r.action == "save-list" {
-        return super::backup::save();
-    }
     let p = &r.package;
     if r.action == "remove" && matches!(p.source.as_str(), "Archive" | "AppImage") {
         return local::remove(p);
@@ -182,6 +263,8 @@ pub fn execute(app: AppHandle, r: Request) -> Result<String> {
     let mut command = CommandBuilder::new(format!("/usr/bin/{}", args[0]));
     command.args(&args[1..]);
     command.env("TERM", "xterm-256color");
+    command.env("CLICOLOR_FORCE", "1");
+    command.env("FORCE_COLOR", "1");
     let pair = native_pty_system().openpty(PtySize {
         rows: 16,
         cols: 90,
@@ -229,8 +312,9 @@ pub fn execute(app: AppHandle, r: Request) -> Result<String> {
     );
     if matches!(
         r.action.as_str(),
-        "upgrade" | "install" | "remove" | "file" | "restore-list" | "self-update"
+        "upgrade" | "install" | "remove" | "file" | "self-update" | "chaotic-enable" | "chaotic-disable"
     ) {
+        super::packages::invalidate_cache();
         if let Some(bg) = app.try_state::<crate::background::Background>() {
             bg.refresh();
         }

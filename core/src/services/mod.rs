@@ -1,5 +1,3 @@
-pub mod backup;
-pub mod doctor;
 pub mod local;
 pub mod packages;
 pub mod preferences;

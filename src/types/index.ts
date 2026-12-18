@@ -7,6 +7,7 @@ export interface Package {
   scope: string;
   source: string;
   installed: boolean;
+  installed_from?: string;
 }
 export interface Job {
   action: string;
@@ -23,7 +24,7 @@ export const defaults = {
   tray: false,
   launch: false,
   trayIcon: "",
-  auto: false,
+  auto: true,
   interval: 6,
 };
 export type Settings = typeof defaults;

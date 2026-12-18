@@ -1,5 +1,5 @@
 import React from "react";
-import { Label } from "./Label";
+import { Label } from "@/components/ui/Label";
 
 export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;

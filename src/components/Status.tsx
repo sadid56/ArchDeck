@@ -1,11 +1,12 @@
 import { AlertTriangle } from "lucide-react";
-import { Skeleton } from "./ui/Skeleton";
+import { Skeleton } from "@/components/ui/Skeleton";
+
 export function Status({
   state,
 }: {
   state: { error: unknown; isFetching: boolean };
 }) {
-  if (state.isFetching) return <Skeleton height={54} rounded="xl" />;
+  if (state.isFetching) return <Skeleton height={38} rounded="lg" />;
   if (state.error)
     return (
       <div

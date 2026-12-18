@@ -1,9 +1,8 @@
 import React from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { Settings, MessageSquare, LucideIcon } from "lucide-react";
-import { sidebarItems } from "../routes";
+import { sidebarItems } from "@/routes";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import LogoIcon from "../assets/icon.svg";
 interface SidebarNavButtonProps {
   label: string;
   icon: LucideIcon;
@@ -48,47 +47,26 @@ export const LeftSidebar: React.FC = () => {
 
   return (
     <aside className="w-60 border-r border-surface-border bg-surface-subtle flex flex-col justify-between p-3.5 shrink-0 select-none relative overflow-auto">
-      <div className="space-y-5">
-        {/* Logo area */}
-        <button
-          type="button"
-          onClick={() => {
-            navigate("/");
-          }}
-          className="flex items-center gap-2.5 px-2.5 py-1.5 hover:opacity-90 text-left w-full cursor-pointer bg-transparent border-none focus:outline-none transition-opacity duration-100"
-        >
-          <img
-            src={LogoIcon}
-            className="w-8 h-8 shrink-0"
-            alt="ArchDeck Logo"
-          />
-          <h1 className="font-semibold text-sm text-text-primary tracking-tight">
-            ArchDeck
-          </h1>
-        </button>
+      <nav className="space-y-1">
+        {sidebarItems.map((item) => {
+          const isActive =
+            item.path === "/"
+              ? currentPath === "/"
+              : currentPath.startsWith(item.path);
 
-        {/* Navigation Menu */}
-        <nav className="space-y-1">
-          {sidebarItems.map((item) => {
-            const isActive =
-              item.path === "/"
-                ? currentPath === "/"
-                : currentPath.startsWith(item.path);
-
-            return (
-              <SidebarNavButton
-                key={item.label}
-                label={item.label}
-                icon={item.icon}
-                isActive={isActive}
-                onClick={() => {
-                  navigate(item.path);
-                }}
-              />
-            );
-          })}
-        </nav>
-      </div>
+          return (
+            <SidebarNavButton
+              key={item.label}
+              label={item.label}
+              icon={item.icon}
+              isActive={isActive}
+              onClick={() => {
+                navigate(item.path);
+              }}
+            />
+          );
+        })}
+      </nav>
 
       {/* Bottom Navigation Menu */}
       <div className="pt-3 border-t border-surface-border/60">

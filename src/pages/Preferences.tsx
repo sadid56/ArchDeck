@@ -1,13 +1,13 @@
-import { Switch } from "../components/ui/Switch";
-import { Card } from "../components/ui/Card";
-import { Tabs } from "../components/ui/Tabs";
-import { Button } from "../components/ui/Button";
+import { Switch } from "@/components/ui/Switch";
+import { Card } from "@/components/ui/Card";
+import { Tabs } from "@/components/ui/Tabs";
+import { Button } from "@/components/ui/Button";
 import { useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Status } from "../components/Status";
-import type { Settings, Review } from "../types";
+import { Status } from "@/components/Status";
+import type { Settings, Review } from "@/types";
 export function Preferences({
   settings,
   save,
@@ -25,6 +25,13 @@ export function Preferences({
     queryKey: ["release"],
     queryFn: () => invoke<string>("release"),
     enabled: false,
+  });
+  const chaotic = useQuery({
+    queryKey: ["chaotic-status"],
+    queryFn: () =>
+      invoke<{ enabled: boolean; keyring: boolean; mirrorlist: boolean }>(
+        "chaotic_status",
+      ),
   });
   async function changeIcon(path: string) {
     await invoke("tray_icon", { path });
@@ -75,9 +82,9 @@ export function Preferences({
           </div>
         )}
         <div className="flex justify-between items-center py-4">
-          Start in lightweight tray at login
+          Auto start
           <Switch
-            ariaLabel="Start in lightweight tray at login"
+            ariaLabel="Auto start"
             checked={settings.launch}
             onChange={async (enabled) => {
               await invoke("autostart", { enabled });
@@ -98,6 +105,9 @@ export function Preferences({
             variant="secondary"
             onClick={async () => {
               const file = await open({
+                title: "Choose PNG icon",
+                multiple: false,
+                directory: false,
                 filters: [{ name: "PNG", extensions: ["png"] }],
               });
               if (file) await changeIcon(file);
@@ -106,6 +116,50 @@ export function Preferences({
             Choose PNG
           </Button>
         </div>
+      </Card>
+      <Card className="flex items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <h2 className="font-semibold text-sm">Chaotic-AUR repository</h2>
+            <span
+              className={`px-2 py-0.5 rounded-md text-[11px] border ${
+                chaotic.data?.enabled
+                  ? "bg-success/10 text-success border-success/25"
+                  : "bg-surface-subtle text-text-muted border-surface-border"
+              }`}
+            >
+              {chaotic.data?.enabled ? "Enabled" : "Not configured"}
+            </span>
+          </div>
+          <p className="text-text-muted mt-1">
+            Pre-built binary repository for popular AUR packages.
+            {chaotic.data
+              ? ` Keyring: ${chaotic.data.keyring ? "installed" : "missing"} · Mirrorlist: ${chaotic.data.mirrorlist ? "installed" : "missing"}`
+              : ""}
+          </p>
+        </div>
+        <Button
+          variant={chaotic.data?.enabled ? "danger" : "secondary"}
+          onClick={() =>
+            review(
+              chaotic.data?.enabled
+                ? {
+                    action: "chaotic-disable",
+                    title: "Disable Chaotic-AUR?",
+                    warning:
+                      "Removes [chaotic-aur] from /etc/pacman.conf and refreshes package databases.",
+                  }
+                : {
+                    action: "chaotic-enable",
+                    title: "Enable Chaotic-AUR?",
+                    warning:
+                      "Imports the Chaotic-AUR signing key, installs chaotic-keyring & chaotic-mirrorlist, and adds [chaotic-aur] to /etc/pacman.conf.",
+                  },
+            )
+          }
+        >
+          {chaotic.data?.enabled ? "Disable" : "Enable Chaotic-AUR"}
+        </Button>
       </Card>
       <Card className="space-y-3">
         <h2 className="font-semibold text-sm">ArchDeck {version.data}</h2>

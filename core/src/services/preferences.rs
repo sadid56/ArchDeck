@@ -23,11 +23,15 @@ pub fn autostart(enabled: bool) -> Result<()> {
     Ok(())
 }
 
+pub fn default_tray_icon() -> Result<Image<'static>> {
+    Image::from_bytes(include_bytes!("../../icons/tray.png"))
+        .context("Invalid default tray icon")
+}
+
 pub fn tray_icon(app: &AppHandle, path: &str) -> Result<()> {
     let tray = app.tray_by_id("archdeck").context("No tray available")?;
-    let default = app.default_window_icon().context("Missing ArchDeck icon")?;
     if path.is_empty() {
-        tray.set_icon(Some(default.clone()))?
+        tray.set_icon(Some(default_tray_icon()?))?
     } else {
         let file = Path::new(path);
         ensure!(
@@ -73,8 +77,10 @@ pub fn check_png(bytes: &[u8]) -> Result<()> {
         bytes.starts_with(b"\x89PNG\r\n\x1a\n")
             && bytes.len() > 24
             && bytes[16..24]
-                .chunks_exact(4)
-                .all(|c| u32::from_be_bytes([c[0], c[1], c[2], c[3]]) <= 1024),
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|c| u32::from_be_bytes(*c) <= 1024),
         "Choose a PNG up to 1024 × 1024"
     );
     Image::from_bytes(bytes)?;

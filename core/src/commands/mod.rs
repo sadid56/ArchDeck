@@ -1,5 +1,5 @@
 use crate::{
-    models::{Package, Request},
+    models::{Package, PageRequest, PageResponse, Request},
     services::{
         packages, system,
         transaction::{self, Session},
@@ -21,12 +21,52 @@ pub async fn list(request: Request) -> Result<Vec<Package>, String> {
     task(move || packages::list(request)).await
 }
 #[tauri::command]
+pub async fn list_page(request: PageRequest) -> Result<PageResponse, String> {
+    task(move || packages::list_page(request)).await
+}
+#[tauri::command]
 pub async fn details(package: Package) -> Result<String, String> {
     task(move || packages::details(package)).await
 }
 #[tauri::command]
-pub async fn backup() -> Result<Option<crate::services::backup::Backup>, String> {
-    task(crate::services::backup::inventory).await
+pub async fn package_icon(id: String, name: String) -> Result<Option<String>, String> {
+    task(move || Ok(packages::package_icon(&id, &name))).await
+}
+#[tauri::command]
+pub async fn chaotic_status() -> Result<packages::ChaoticStatus, String> {
+    task(|| Ok(packages::chaotic_status())).await
+}
+#[tauri::command]
+pub async fn integrations() -> Result<packages::Integrations, String> {
+    task(|| Ok(packages::integrations())).await
+}
+#[tauri::command]
+pub async fn overview_stats() -> Result<system::OverviewStats, String> {
+    task(|| Ok(system::overview_stats())).await
+}
+#[tauri::command]
+pub async fn maintenance_stats() -> Result<system::MaintenanceStats, String> {
+    task(|| Ok(system::maintenance_stats())).await
+}
+#[tauri::command]
+pub async fn mirrors() -> Result<Vec<system::MirrorEntry>, String> {
+    task(system::mirrors).await
+}
+#[tauri::command]
+pub async fn services() -> Result<Vec<system::ServiceUnit>, String> {
+    task(system::services).await
+}
+#[tauri::command]
+pub async fn configs() -> Result<system::ConfigStatus, String> {
+    task(|| Ok(system::configs())).await
+}
+#[tauri::command]
+pub async fn config_diff(path: String) -> Result<String, String> {
+    task(move || system::config_diff(&path)).await
+}
+#[tauri::command]
+pub async fn logs(source: String, unit: String) -> Result<String, String> {
+    task(move || system::logs(&source, &unit)).await
 }
 #[tauri::command]
 pub async fn news() -> Result<Vec<system::News>, String> {
@@ -35,6 +75,22 @@ pub async fn news() -> Result<Vec<system::News>, String> {
 #[tauri::command]
 pub async fn audit() -> Result<String, String> {
     task(|| Ok(system::security())).await
+}
+#[tauri::command]
+pub async fn security_status() -> Result<system::SecurityStatus, String> {
+    task(|| Ok(system::security_status())).await
+}
+#[tauri::command]
+pub async fn firewall_details(name: String) -> Result<system::FirewallDetails, String> {
+    task(move || system::firewall_details(&name)).await
+}
+#[tauri::command]
+pub async fn arch_audit() -> Result<String, String> {
+    task(system::arch_audit).await
+}
+#[tauri::command]
+pub fn notify_desktop(app: AppHandle, title: String, body: String) {
+    crate::background::send_update_notification(app, title, body);
 }
 #[tauri::command]
 pub async fn transaction(app: AppHandle, request: Request) -> Result<String, String> {
@@ -83,16 +139,4 @@ pub fn version() -> &'static str {
     crate::services::preferences::VERSION
 }
 
-use crate::services::doctor;
-#[tauri::command]
-pub async fn diagnose(kind: String) -> Result<doctor::Finding, String> {
-    task(move || Ok(doctor::check(&kind))).await
-}
-#[tauri::command]
-pub async fn history() -> Result<Vec<String>, String> {
-    task(doctor::history).await
-}
-#[tauri::command]
-pub async fn journal(unit: String) -> Result<String, String> {
-    task(move || doctor::journal(&unit)).await
-}
+

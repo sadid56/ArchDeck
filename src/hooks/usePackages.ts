@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useQuery } from "@tanstack/react-query";
-import type { Package } from "../types";
+import type { Package } from "@/types";
 export function usePackages(
   action: string,
   source: string,

@@ -1,120 +1,27 @@
-import { useEffect, useState } from "react";
-import {
-  Package as Box,
-  ChevronDown,
-  Search,
-  ArrowDownToLine,
-  Trash2,
-} from "lucide-react";
-import { Button } from "../components/ui/Button";
-import { Tabs } from "../components/ui/Tabs";
-import { Card } from "../components/ui/Card";
-import { Input } from "../components/ui/Input";
-import { Status } from "../components/Status";
-import { useDetails, usePackages } from "../hooks/usePackages";
-import type { Package, Settings, Review } from "../types";
+import { useEffect, useRef, useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { invoke } from "@tauri-apps/api/core";
+import { Package as Box, ChevronDown, Search } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { Dropdown, DropdownItem } from "@/components/ui/Dropdown";
+import { Card } from "@/components/ui/Card";
+import { Input } from "@/components/ui/Input";
+import { Status } from "@/components/Status";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { PAGE_SIZE, PackageCard } from "@/features/packages/PackageCard";
+import { Pagination } from "@/components/ui/Pagination";
+import { PackageModal } from "@/features/packages/PackageModal";
+import type { Package, Settings, Review } from "@/types";
 
-function Details({ pkg }: { pkg: Package }) {
-  const [showBuild, setShowBuild] = useState(false);
-  const localAur = pkg.installed && pkg.source === "AUR" && !!pkg.repo;
-  const info = useDetails(
-    localAur && !showBuild ? { ...pkg, source: "Pacman" } : pkg,
-  );
-  return (
-    <div className="p-4 border-t border-surface-border bg-surface-subtle">
-      {localAur && (
-        <Button
-          size="sm"
-          className="mb-3"
-          onClick={() => setShowBuild(!showBuild)}
-        >
-          {showBuild ? "Installed details" : "View PKGBUILD"}
-        </Button>
-      )}
-      <Status state={info} />
-      <pre className="max-h-72 overflow-auto select-text text-xs leading-5 text-text-secondary">
-        {info.data}
-      </pre>
-    </div>
-  );
-}
-export function PackageRow({
-  pkg,
-  review,
-  updates = false,
-}: {
-  pkg: Package;
-  review: Review;
-  updates?: boolean;
-}) {
-  const [expanded, toggle] = useState(false);
-  const remove = pkg.installed;
-  const firmware = pkg.source === "Firmware";
-  return (
-    <Card
-      padding="none"
-      className="overflow-hidden hover:border-border-strong transition-colors"
-    >
-      <div className="flex items-center gap-3 px-4 py-3">
-        <button
-          className="flex flex-1 items-center min-w-0 text-left gap-3 cursor-pointer"
-          onClick={() => toggle(!expanded)}
-          aria-expanded={expanded}
-        >
-          <span className="rounded-lg p-2.5 bg-accent-soft text-accent">
-            <Box size={18} />
-          </span>
-          <span className="flex-1 min-w-0">
-            <span className="block truncate font-semibold text-sm text-text-primary">
-              {pkg.name}
-            </span>
-            <span className="block truncate mt-1 text-text-muted">
-              {[pkg.version, pkg.scope, pkg.description || pkg.repo]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
-          </span>
-          <span className="bg-surface-subtle border border-surface-border rounded-md text-[11px] px-2 py-1 text-text-secondary">
-            {pkg.source}
-          </span>
-          <ChevronDown
-            size={15}
-            className={expanded ? "rotate-180 text-accent" : "text-text-muted"}
-          />
-        </button>
-        {(!updates || firmware) && (
-          <Button
-            size="sm"
-            variant="secondary"
-            leftIcon={
-              remove ? (
-                <Trash2 size={13} className="text-danger" />
-              ) : (
-                <ArrowDownToLine size={13} />
-              )
-            }
-            onClick={() =>
-              review({
-                action: firmware ? "firmware" : remove ? "remove" : "install",
-                package: pkg,
-                title:
-                  (firmware ? "Update " : remove ? "Remove " : "Install ") +
-                  pkg.name +
-                  "?",
-                warning:
-                  pkg.source === "AUR" && !remove
-                    ? "Inspect the PKGBUILD and helper prompts before building community packages."
-                    : undefined,
-              })
-            }
-          >
-            {firmware ? "Update" : remove ? "Remove" : "Install"}
-          </Button>
-        )}
-      </div>
-      {expanded && <Details pkg={pkg} />}
-    </Card>
-  );
+export { PackageCard, PackageModal };
+
+interface PageResponse {
+  items: Package[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
 }
 
 export function Packages({
@@ -127,91 +34,246 @@ export function Packages({
   review: Review;
 }) {
   const explore = page === "explore";
+  const integrations = useQuery({
+    queryKey: ["integrations"],
+    queryFn: () =>
+      invoke<{ aur: boolean; flatpak: boolean; chaotic_aur: boolean }>(
+        "integrations",
+      ),
+  });
+
   const sources = [
+    "All",
     "Pacman",
-    explore ? "AUR" : "Local",
-    ...(settings.flatpak ? ["Flatpak"] : []),
+    ...(explore
+      ? [...(integrations.data?.aur ? ["AUR"] : []), "Chaotic-AUR"]
+      : [...(integrations.data?.chaotic_aur ? ["Chaotic-AUR"] : []), "Local"]),
+    ...(settings.flatpak && integrations.data?.flatpak ? ["Flatpak"] : []),
   ];
-  const [source, select] = useState(sources[0]);
+
+  const [selectedSource, select] = useState("All");
+  const source = sources.includes(selectedSource) ? selectedSource : "All";
+  const [menuOpen, setMenuOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
-  const [limit, setLimit] = useState(40);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [selected, setSelected] = useState<Package | null>(null);
+  const topRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     const t = setTimeout(() => setQuery(search.trim()), 350);
     return () => clearTimeout(t);
   }, [search]);
-  const aur = source === "AUR";
-  const wait = aur && (query.length < 2 || search.trim() !== query);
-  const list = usePackages(
-    explore ? "explore" : "installed",
-    !explore && source === "Pacman" && settings.identify
-      ? "Identified"
-      : source,
-    settings.helper,
-    aur ? query : "",
-    !wait,
-  );
-  const needle = search.trim().toLowerCase();
-  const rows = (list.error ? [] : list.data || []).filter(
-    (p) =>
-      aur ||
-      [p.id, p.name, p.repo, p.description].some((x) =>
-        x.toLowerCase().includes(needle),
+
+  const isChaotic = source === "Chaotic-AUR";
+  const chaotic = useQuery({
+    queryKey: ["chaotic-status"],
+    queryFn: () =>
+      invoke<{ enabled: boolean; keyring: boolean; mirrorlist: boolean }>(
+        "chaotic_status",
       ),
-  );
+    enabled: isChaotic,
+  });
+
+  const action = explore ? "explore" : "installed";
+  const pageQuery = useQuery({
+    queryKey: [
+      "packages-page",
+      action,
+      source,
+      settings.helper,
+      settings.flatpak,
+      settings.identify,
+      query,
+      currentPage,
+    ],
+    queryFn: () =>
+      invoke<PageResponse>("list_page", {
+        request: {
+          action,
+          source,
+          helper: settings.helper,
+          query,
+          page: currentPage,
+          page_size: PAGE_SIZE,
+          flatpak: settings.flatpak,
+          identify: settings.identify,
+        },
+      }),
+    enabled: !isChaotic || !!chaotic.data?.enabled,
+    placeholderData: keepPreviousData,
+  });
+
+  const data = pageQuery.data;
+  const visibleRows = data?.items ?? [];
+  const total = data?.total ?? 0;
+  const totalPages = data?.total_pages ?? 1;
+  const safePage = data?.page ?? currentPage;
+  const start = (safePage - 1) * PAGE_SIZE;
+
+  function goToPage(next: number) {
+    setCurrentPage(next);
+    topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function changeSource(next: string) {
+    select(next);
+    setCurrentPage(1);
+    setMenuOpen(false);
+  }
+
   return (
     <>
-      <div className="flex justify-between items-center gap-4">
-        <Tabs
-          items={sources.map((id) => ({ id, label: id }))}
-          value={source}
-          onChange={(next) => {
-            select(next);
-            setLimit(40);
-          }}
-          size="md"
-        />
+      <div ref={topRef} className="flex items-center gap-2.5">
         <Input
-          id="package-search"
-          containerClassName="flex-1 max-w-md"
+          containerClassName="flex-1"
           leftIcon={<Search size={15} />}
-          placeholder={"Search " + source + "…"}
+          placeholder={`Search ${source === "All" ? "all packages" : source}…`}
           value={search}
           onChange={(e) => {
             setSearch(e.target.value);
-            setLimit(40);
+            setCurrentPage(1);
           }}
         />
+        <div className="relative">
+          <Button
+            size="sm"
+            variant="secondary"
+            className="h-8 rounded-lg"
+            rightIcon={<ChevronDown size={14} />}
+            onMouseDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
+            onClick={() => setMenuOpen((v) => !v)}
+          >
+            {source}
+          </Button>
+          {menuOpen && (
+            <Dropdown
+              className="absolute right-0 top-full mt-1.5"
+              onClose={() => setMenuOpen(false)}
+            >
+              {sources.map((tab) => (
+                <DropdownItem
+                  key={tab}
+                  label={tab}
+                  onClick={() => changeSource(tab)}
+                />
+              ))}
+            </Dropdown>
+          )}
+        </div>
       </div>
-      {wait ? (
-        <Card>Enter at least two characters to search the AUR.</Card>
+
+      {isChaotic && chaotic.data && !chaotic.data.enabled ? (
+        <Card className="p-5 flex items-center justify-between gap-4">
+          <div>
+            <h3 className="font-semibold text-sm text-text-primary">
+              Chaotic-AUR is not enabled
+            </h3>
+            <p className="text-xs text-text-muted mt-1">
+              Enable the Chaotic-AUR repository in Settings to browse and
+              install pre-built AUR packages directly with Pacman.
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={() =>
+              review({
+                action: "chaotic-enable",
+                title: "Enable Chaotic-AUR repository?",
+                warning:
+                  "Imports the Chaotic-AUR GPG key, installs chaotic-keyring and chaotic-mirrorlist, and adds [chaotic-aur] to /etc/pacman.conf.",
+              })
+            }
+          >
+            Enable Chaotic-AUR
+          </Button>
+        </Card>
       ) : (
         <>
-          <Status state={list} />
-          {!list.error && list.data && (
-            <div className="text-text-muted">
-              {rows.length
-                ? rows.length.toLocaleString() +
-                  (rows.length === 1 ? " result" : " results") +
-                  " · Select a row for details"
-                : "No matching packages"}
+          <Status state={{ ...pageQuery, isFetching: false }} />
+
+          {pageQuery.isFetching && !visibleRows.length ? (
+            <div className="space-y-3">
+              <Skeleton width={160} height={14} rounded="md" />
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {Array.from({ length: 12 }).map((_, i) => (
+                  <Skeleton key={i} height={66} rounded="xl" />
+                ))}
+              </div>
             </div>
-          )}
-          <div className="space-y-2">
-            {rows.slice(0, limit).map((pkg) => (
-              <PackageRow
-                key={[pkg.source, pkg.repo, pkg.id, pkg.scope].join(":")}
-                pkg={pkg}
-                review={review}
+          ) : !pageQuery.isFetching && !pageQuery.error && total === 0 ? (
+            <EmptyState
+              icon={<Box size={22} />}
+              title={
+                query
+                  ? `No ${source} packages matching "${query}"`
+                  : `No ${source} packages found`
+              }
+              description={
+                query
+                  ? "Try a different package name, clear your search, or switch sources."
+                  : "Nothing to display for this source right now."
+              }
+              action={
+                query ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setSearch("");
+                      setCurrentPage(1);
+                    }}
+                  >
+                    Clear search
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : total > 0 ? (
+            <>
+              <div className="flex items-center justify-between text-text-muted">
+                <span>
+                  {`Showing ${start + 1}–${Math.min(start + visibleRows.length, total)} of ${total.toLocaleString()} results · Click a card for details`}
+                </span>
+                {pageQuery.isFetching && (
+                  <span className="text-[11px] text-text-muted">Updating…</span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {visibleRows.map((pkg) => (
+                  <PackageCard
+                    key={`${pkg.source}:${pkg.repo}:${pkg.id}:${pkg.scope}`}
+                    pkg={pkg}
+                    onSelect={() => setSelected(pkg)}
+                  />
+                ))}
+              </div>
+
+              <Pagination
+                current={safePage}
+                total={totalPages}
+                onChange={goToPage}
               />
-            ))}
-          </div>
-          {rows.length > limit && (
-            <Button fullWidth onClick={() => setLimit(limit + 40)}>
-              Show more
-            </Button>
-          )}
+            </>
+          ) : null}
         </>
+      )}
+
+      {selected && (
+        <PackageModal
+          key={[
+            selected.source,
+            selected.repo,
+            selected.id,
+            selected.scope,
+          ].join(":")}
+          pkg={selected}
+          onClose={() => setSelected(null)}
+          review={review}
+        />
       )}
     </>
   );

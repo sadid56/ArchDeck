@@ -4,6 +4,10 @@
 
 :root {
   --font-custom: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono:
+    "JetBrains Mono", "Fira Code", "Cascadia Mono", "Noto Sans Mono",
+    "DejaVu Sans Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    monospace;
   --bg-color: #11131a;
   --surface-color: #191c26;
   --surface-subtle-color: #141720;
@@ -93,8 +97,6 @@
   input,
   select,
   textarea,
-  div,
-  span,
   h1,
   h2,
   h3,
@@ -103,6 +105,11 @@
   h6,
   p {
     font-family: var(--font-custom) !important;
+  }
+
+  .xterm,
+  .xterm * {
+    font-family: var(--font-mono) !important;
   }
 
   html,
@@ -160,9 +167,63 @@
   background: var(--accent-color, #38bdf8) !important;
 }
 
+/* Match xterm v6 custom virtual scrollbar to the app's custom scrollbar */
+.xterm .xterm-scrollable-element > .scrollbar.vertical {
+  width: 7px !important;
+  background: var(--surface-color, #1e1e33) !important;
+  border-radius: 9999px !important;
+}
+
+.xterm .xterm-scrollable-element > .scrollbar.horizontal {
+  height: 7px !important;
+  background: var(--surface-color, #1e1e33) !important;
+  border-radius: 9999px !important;
+}
+
+.xterm .xterm-scrollable-element > .scrollbar > .slider {
+  background: rgba(140, 140, 160, 0.45) !important;
+  border-radius: 9999px !important;
+  width: 7px !important;
+}
+
+.xterm .xterm-scrollable-element > .scrollbar > .slider:hover,
+.xterm .xterm-scrollable-element > .scrollbar > .slider.active {
+  background: var(--accent-color, #38bdf8) !important;
+}
+
 /* Ambient Glow Overlay */
 .bg-glow {
   background-image: none;
+}
+
+/* Material 3 / Google Play Store style circular spinner */
+@keyframes material-spin {
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes material-dash {
+  0% {
+    stroke-dasharray: 1, 150;
+    stroke-dashoffset: 0;
+  }
+  50% {
+    stroke-dasharray: 90, 150;
+    stroke-dashoffset: -35;
+  }
+  100% {
+    stroke-dasharray: 90, 150;
+    stroke-dashoffset: -124;
+  }
+}
+
+.material-spinner {
+  animation: material-spin 1.6s linear infinite;
+}
+
+.material-spinner-arc {
+  animation: material-dash 1.4s ease-in-out infinite;
 }
 
 /* Skeleton shimmer animation for loading states */
@@ -181,8 +242,8 @@
   box-shadow: none !important;
 }
 
-button:focus-visible,
-summary:focus-visible {
+body.using-keyboard button:focus-visible,
+body.using-keyboard summary:focus-visible {
   outline: 2px solid var(--accent-color) !important;
   outline-offset: 2px;
 }
