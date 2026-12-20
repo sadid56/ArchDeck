@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=ArchDeck
 GenericName=Unified Package & Application Manager
-Comment=All-in-one Unified Package & Application Manager for Arch Linux
+Comment=All-in-one Arch Linux system, package, and maintenance desktop app
 Exec=archdeck
 Icon=archdeck
 Terminal=false

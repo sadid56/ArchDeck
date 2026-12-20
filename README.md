@@ -1,6 +1,6 @@
 # ArchDeck
 
-An Arch Linux diagnostics, package and maintenance application built with Rust, Tauri 2, React and TypeScript. The layout, UI components and theme tokens follow HyperDisk. ArchDeck targets Arch Linux without requiring a specific desktop environment.
+An all-in-one Arch Linux system, package, and maintenance desktop app built with Rust, Tauri 2, React and TypeScript. The layout, UI components and theme tokens follow HyperDisk. ArchDeck targets Arch Linux without requiring a specific desktop environment.
 
 ## Install
 

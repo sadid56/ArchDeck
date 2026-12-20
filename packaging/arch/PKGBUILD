@@ -2,7 +2,7 @@
 pkgname=archdeck
 pkgver=2.0.2
 pkgrel=1
-pkgdesc="Arch Linux package and application manager built with Rust and Tauri"
+pkgdesc="All-in-one Arch Linux system, package, and maintenance desktop app built with Rust and Tauri"
 arch=('x86_64' 'aarch64')
 url="https://github.com/sadid56/ArchDeck"
 license=('MIT')

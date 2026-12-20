@@ -3,7 +3,7 @@
   "private": true,
   "version": "2.0.0",
   "type": "module",
-  "description": "Package management for Arch Linux",
+  "description": "All-in-one Arch Linux system, package, and maintenance desktop app",
   "author": "Sadid <sadidhasanx@gmail.com>",
   "scripts": {
     "dev": "vite",
@@ -46,5 +46,9 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.0"
+  },
+  "engines": {
+    "node": "26.x",
+    "pnpm": "12.x"
   }
 }
