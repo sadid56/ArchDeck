@@ -90,30 +90,17 @@ export const AlertModal: React.FC<AlertModalProps> = React.memo(
             </div>
           </div>
 
-          {message && (
-            <div className="text-xs text-text-secondary leading-relaxed">
-              {message}
-            </div>
-          )}
+          {message && <div className="text-xs text-text-secondary leading-relaxed">{message}</div>}
 
           {children}
 
           <div className="flex justify-end gap-2 pt-2 border-t border-surface-border">
-            <Button
-              autoFocus
-              variant="secondary"
-              onClick={onCancel}
-              disabled={isLoading}
-            >
+            <Button autoFocus variant="secondary" onClick={onCancel} disabled={isLoading}>
               {cancelLabel}
             </Button>
 
             {!confirmDisabled && (
-              <Button
-                variant={style.confirmVariant}
-                onClick={onConfirm}
-                isLoading={isLoading}
-              >
+              <Button variant={style.confirmVariant} onClick={onConfirm} isLoading={isLoading}>
                 {confirmLabel}
               </Button>
             )}

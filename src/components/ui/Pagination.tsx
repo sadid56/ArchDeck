@@ -8,12 +8,7 @@ export interface PaginationProps {
   className?: string;
 }
 
-export function Pagination({
-  current,
-  total,
-  onChange,
-  className = "",
-}: PaginationProps) {
+export function Pagination({ current, total, onChange, className = "" }: PaginationProps) {
   if (total <= 1) return null;
 
   const pages: (number | "...")[] = [];
@@ -26,9 +21,7 @@ export function Pagination({
   }
 
   return (
-    <div
-      className={`flex items-center justify-between gap-3 pt-2 ${className}`}
-    >
+    <div className={`flex items-center justify-between gap-3 pt-2 ${className}`}>
       <Button
         size="sm"
         variant="secondary"

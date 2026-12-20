@@ -4,7 +4,7 @@ import { ArrowDownToLine, ArrowUpRight, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Status } from "@/components/Status";
-import { useDetails } from "@/hooks/usePackages";
+import { useDetails } from "@/api";
 import type { Package, Review } from "@/types";
 import { AppIcon, SourceBadge } from "@/features/packages/PackageIcons";
 import { PkgbuildViewer } from "@/features/packages/PkgbuildViewer";
@@ -31,21 +31,13 @@ const HIDDEN_KEYS = new Set([
   "commit",
 ]);
 
-function PackageInfoContent({
-  pkg,
-  showBuild,
-}: {
-  pkg: Package;
-  showBuild: boolean;
-}) {
+function PackageInfoContent({ pkg, showBuild }: { pkg: Package; showBuild: boolean }) {
   const isAur = pkg.source === "AUR";
   const info = useDetails(
-    isAur && showBuild
-      ? { ...pkg, repo: pkg.repo || pkg.id, source: "PKGBUILD" }
-      : pkg,
+    isAur && showBuild ? { id: pkg.id, repo: pkg.repo, source: "PKGBUILD" } : pkg,
   );
 
-  if (info.isLoading) {
+  if (info.isLoading || (showBuild && info.isFetching)) {
     return (
       <div className="space-y-3">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -64,7 +56,7 @@ function PackageInfoContent({
 
   const raw = info.data ?? "";
   if (showBuild) {
-    return <PkgbuildViewer raw={raw} />;
+    return <PkgbuildViewer key={pkg.id} raw={raw} updating={pkg.installed} />;
   }
 
   const lines = raw.split("\n");
@@ -101,8 +93,7 @@ function PackageInfoContent({
     );
   }
 
-  const pick = (names: string[]) =>
-    fields.find((f) => names.includes(f.key.toLowerCase()))?.value;
+  const pick = (names: string[]) => fields.find((f) => names.includes(f.key.toLowerCase()))?.value;
   const aurUninstalled = pkg.source === "AUR" && !pkg.installed;
 
   const highlights = [
@@ -111,28 +102,19 @@ function PackageInfoContent({
       label: aurUninstalled ? "Votes" : "Size",
       value: aurUninstalled
         ? pick(["votes"]) || "—"
-        : pick([
-            "installed size",
-            "download size",
-            "size",
-            "installed",
-            "download",
-          ]) || "—",
+        : pick(["installed size", "download size", "size", "installed", "download"]) || "—",
     },
     { label: "License", value: pick(["licenses", "license"]) || "—" },
     {
       label: aurUninstalled ? "Maintainer" : "Architecture",
       value: aurUninstalled
         ? pick(["maintainer"]) || "—"
-        : pick(["architecture", "arch", "repository", "origin"]) ||
-          pkg.repo ||
-          "—",
+        : pick(["architecture", "arch", "repository", "origin"]) || pkg.repo || "—",
     },
   ];
 
   const rest = fields.filter(
-    (f) =>
-      !HIDDEN_KEYS.has(f.key.toLowerCase()) && f.value && f.value !== "None",
+    (f) => !HIDDEN_KEYS.has(f.key.toLowerCase()) && f.value && f.value !== "None",
   );
 
   return (
@@ -143,9 +125,7 @@ function PackageInfoContent({
             key={item.label}
             className="rounded-xl border border-surface-border bg-surface-subtle px-3 py-2.5"
           >
-            <div className="text-[10px] uppercase tracking-wider text-text-muted">
-              {item.label}
-            </div>
+            <div className="text-[10px] uppercase tracking-wider text-text-muted">{item.label}</div>
             <div className="text-xs font-semibold text-text-primary mt-1 truncate select-text">
               {item.value}
             </div>
@@ -157,9 +137,7 @@ function PackageInfoContent({
         <div className="max-h-[38vh] overflow-y-auto rounded-xl border border-surface-border bg-surface-subtle p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2.5">
           {rest.map(({ key, value }, i) => (
             <div key={`${key}-${i}`} className="min-w-0 text-xs">
-              <div className="text-[11px] font-medium text-text-muted">
-                {key}
-              </div>
+              <div className="text-[11px] font-medium text-text-muted">{key}</div>
               <div className="text-text-primary select-text break-words whitespace-pre-line mt-0.5">
                 {key.toLowerCase() === "url" && value.startsWith("http") ? (
                   <button
@@ -183,7 +161,8 @@ function PackageInfoContent({
 }
 
 export function PackageModal({
-  pkg,
+  pkg: primary,
+  explore = false,
   onClose,
   review,
   updates = false,
@@ -192,7 +171,11 @@ export function PackageModal({
   onClose: () => void;
   review: Review;
   updates?: boolean;
+  explore?: boolean;
 }) {
+  const [index, select] = useState(0);
+  const choices = [primary, ...(primary.alternatives ?? [])];
+  const pkg = choices[index];
   const dialog = useRef<HTMLDialogElement>(null);
   const [showBuild, setShowBuild] = useState(false);
 
@@ -203,7 +186,7 @@ export function PackageModal({
 
   const remove = pkg.installed;
   const firmware = pkg.source === "Firmware";
-  const isAur = pkg.source === "AUR" && !!pkg.repo;
+  const isAur = pkg.source === "AUR";
 
   return (
     <dialog
@@ -216,16 +199,14 @@ export function PackageModal({
       onClick={(e) => {
         if (e.target === dialog.current) onClose();
       }}
-      className="m-auto w-[min(720px,92vw)] rounded-2xl border border-surface-border bg-surface text-text-primary p-0 shadow-2xl backdrop:bg-black/65 backdrop:backdrop-blur-xs overflow-hidden"
+      className={`m-auto ${showBuild ? "w-[min(880px,94vw)]" : "w-[min(720px,92vw)]"} max-h-[94vh] rounded-2xl border border-surface-border bg-surface text-text-primary p-0 shadow-2xl backdrop:bg-black/65 backdrop:backdrop-blur-xs overflow-y-auto`}
     >
       <div className="flex items-start justify-between gap-4 p-5 border-b border-surface-border bg-surface-subtle">
         <div className="flex items-center gap-3.5 min-w-0">
           <AppIcon pkg={pkg} size="lg" />
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="font-semibold text-base text-text-primary truncate">
-                {pkg.name}
-              </h2>
+              <h2 className="font-semibold text-base text-text-primary truncate">{pkg.name}</h2>
               <SourceBadge source={pkg.source} />
               {pkg.installed && (
                 <span className="rounded-md text-[11px] px-2 py-0.5 bg-success/10 text-success border border-success/25">
@@ -250,11 +231,28 @@ export function PackageModal({
         </button>
       </div>
 
-      <div className="p-5 space-y-4">
-        {pkg.description && (
-          <p className="text-xs text-text-secondary leading-relaxed">
-            {pkg.description}
-          </p>
+      <div className={showBuild ? "px-5 py-3 space-y-3" : "p-5 space-y-4"}>
+        {!showBuild && choices.length > 1 && (
+          <label className="flex items-center justify-between gap-3 text-sm">
+            Install source
+            <select
+              className="bg-surface-subtle rounded-md border border-surface-border p-2"
+              value={index}
+              onChange={(e) => {
+                select(Number(e.target.value));
+                setShowBuild(false);
+              }}
+            >
+              {choices.map((p, i) => (
+                <option key={i} value={i}>
+                  {p.source === "Pacman" ? p.repo : p.source} · {p.version}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {!showBuild && pkg.description && (
+          <p className="text-xs text-text-secondary leading-relaxed">{pkg.description}</p>
         )}
 
         <PackageInfoContent pkg={pkg} showBuild={showBuild} />
@@ -265,7 +263,10 @@ export function PackageModal({
               <Button
                 size="sm"
                 variant="secondary"
-                onClick={() => setShowBuild((v) => !v)}
+                onClick={() => {
+                  if (dialog.current) dialog.current.scrollTop = 0;
+                  setShowBuild((v) => !v);
+                }}
               >
                 {showBuild ? "Package details" : "View PKGBUILD"}
               </Button>
@@ -275,30 +276,43 @@ export function PackageModal({
             <Button size="sm" variant="ghost" onClick={onClose}>
               Close
             </Button>
-            {(!updates || firmware) && (
+            {explore &&
+              remove &&
+              ["AUR", "Pacman", "Chaotic-AUR"].includes(pkg.source) &&
+              pkg.installed_from !== pkg.source && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    onClose();
+                    review({
+                      action: "switch",
+                      package: pkg,
+                      title: "Change package source?",
+                      warning: `Current source: ${pkg.installed_from || "Unknown"}. Install from ${pkg.source} (${pkg.version}). This may reinstall or downgrade ${pkg.id} and replace local changes. ${isAur ? "Review the PKGBUILD before building." : ""}`,
+                    });
+                  }}
+                >
+                  Switch source
+                </Button>
+              )}
+            {pkg.source === "AppImage" && pkg.scope === "External" && (
+              <span className="text-text-muted">Managed outside ArchDeck</span>
+            )}
+            {(!updates || firmware) && !(pkg.source === "AppImage" && pkg.scope === "External") && (
               <Button
                 size="sm"
                 variant={remove && !firmware ? "danger" : "primary"}
                 leftIcon={
-                  remove && !firmware ? (
-                    <Trash2 size={13} />
-                  ) : (
-                    <ArrowDownToLine size={13} />
-                  )
+                  remove && !firmware ? <Trash2 size={13} /> : <ArrowDownToLine size={13} />
                 }
                 onClick={() => {
                   onClose();
                   review({
-                    action: firmware
-                      ? "firmware"
-                      : remove
-                        ? "remove"
-                        : "install",
+                    action: firmware ? "firmware" : remove ? "remove" : "install",
                     package: pkg,
                     title:
-                      (firmware ? "Update " : remove ? "Remove " : "Install ") +
-                      pkg.name +
-                      "?",
+                      (firmware ? "Update " : remove ? "Remove " : "Install ") + pkg.name + "?",
                     warning:
                       pkg.source === "AUR" && !remove
                         ? "Inspect the PKGBUILD and helper prompts before building community packages."

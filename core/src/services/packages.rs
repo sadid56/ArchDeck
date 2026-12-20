@@ -4,7 +4,7 @@ use anyhow::{bail, ensure, Context, Result};
 use serde::Deserialize;
 use std::collections::HashMap;
 
-fn local_versions() -> Result<HashMap<String, String>> {
+pub(super) fn local_versions() -> Result<HashMap<String, String>> {
     run("pacman", &["-Q"])?
         .lines()
         .map(|line| {
@@ -12,25 +12,6 @@ fn local_versions() -> Result<HashMap<String, String>> {
             Ok((name.into(), version.into()))
         })
         .collect()
-}
-
-fn local_repos() -> HashMap<String, String> {
-    let Ok(installed) = local_versions() else {
-        return HashMap::new();
-    };
-    let Ok(sl) = run("pacman", &["-Sl"]) else {
-        return HashMap::new();
-    };
-    let mut map = HashMap::new();
-    for line in sl.lines() {
-        let mut fields = line.split_whitespace();
-        if let (Some(repo), Some(id)) = (fields.next(), fields.next()) {
-            if installed.contains_key(id) {
-                map.insert(id.to_string(), repo.to_string());
-            }
-        }
-    }
-    map
 }
 
 fn catalog(output: &str, local: &HashMap<String, String>) -> Result<Vec<Package>> {
@@ -177,32 +158,41 @@ impl AurEntry {
     }
 }
 
-const POPULAR_AUR: &[&str] = &[
-    "yay",
-    "paru",
-    "visual-studio-code-bin",
-    "google-chrome",
-    "brave-bin",
-    "spotify",
-    "1password",
-    "zoom",
-    "slack-desktop",
-    "jetbrains-toolbox",
-    "postman-bin",
-    "ventoy-bin",
-    "timeshift",
-    "downgrade",
-    "debtap",
-    "snap-pac",
-    "onlyoffice-bin",
-    "microsoft-edge-stable-bin",
-    "anydesk-bin",
-    "rustdesk-bin",
-    "sublime-text-4",
-    "localsend-bin",
-    "zen-browser-bin",
-    "cursor-bin",
-];
+fn recent_aur() -> Result<Vec<String>> {
+    #[derive(Deserialize)]
+    struct Feed {
+        channel: Channel,
+    }
+    #[derive(Deserialize)]
+    struct Channel {
+        item: Vec<Item>,
+    }
+    #[derive(Deserialize)]
+    struct Item {
+        title: String,
+    }
+    let xml = run(
+        "curl",
+        &[
+            "-fsS",
+            "--max-time",
+            "15",
+            "--max-filesize",
+            "1048576",
+            "https://aur.archlinux.org/rss/",
+        ],
+    )?;
+    let names: Vec<_> = quick_xml::de::from_str::<Feed>(&xml)?
+        .channel
+        .item
+        .into_iter()
+        .map(|item| item.title)
+        .filter(|id| id.len() <= 255 && !id.contains('/') && validate(id).is_ok())
+        .take(30)
+        .collect();
+    ensure!(!names.is_empty(), "Empty AUR feed");
+    Ok(names)
+}
 
 fn aur_fetch(args: &[&str]) -> Result<AurResult> {
     let data = run("curl", args)?;
@@ -212,7 +202,10 @@ fn aur_fetch(args: &[&str]) -> Result<AurResult> {
 fn aur(query: &str) -> Result<Vec<Package>> {
     let term = query.trim();
     let mut result = if term.is_empty() {
-        let params: Vec<String> = POPULAR_AUR.iter().map(|id| format!("arg[]={id}")).collect();
+        let params: Vec<String> = recent_aur()?
+            .iter()
+            .map(|id| format!("arg[]={id}"))
+            .collect();
         let mut args = vec![
             "-fsS",
             "--max-time",
@@ -277,7 +270,7 @@ fn aur(query: &str) -> Result<Vec<Package>> {
             })
     });
     let local = local_versions()?;
-    let repos = local_repos();
+
     Ok(result
         .results
         .into_iter()
@@ -286,15 +279,6 @@ fn aur(query: &str) -> Result<Vec<Package>> {
             p.repo = entry.package_base;
             p.description = entry.description.unwrap_or_default();
             p.installed = local.contains_key(&entry.name);
-            if p.installed {
-                if let Some(repo) = repos.get(&entry.name) {
-                    p.installed_from = if repo == "chaotic-aur" {
-                        "Chaotic-AUR".into()
-                    } else {
-                        repo.clone()
-                    };
-                }
-            }
             p
         })
         .collect())
@@ -405,17 +389,29 @@ fn firmware() -> Result<Vec<Package>> {
 
 #[derive(serde::Serialize)]
 pub struct Integrations {
+    pub pacman: bool,
+    pub helpers: Vec<String>,
+    pub firmware: bool,
     pub aur: bool,
     pub flatpak: bool,
     pub chaotic_aur: bool,
 }
 
 pub fn integrations() -> Integrations {
+    let has = |bin: &str| std::path::Path::new("/usr/bin").join(bin).is_file();
+    let helpers: Vec<_> = ["yay", "paru"]
+        .into_iter()
+        .filter(|bin| has(bin))
+        .map(String::from)
+        .collect();
+    let repos = run("pacman-conf", &["--repo-list"]).ok();
     Integrations {
-        aur: std::path::Path::new("/usr/bin/yay").is_file()
-            || std::path::Path::new("/usr/bin/paru").is_file(),
+        pacman: has("pacman") && repos.as_ref().is_some_and(|s| !s.trim().is_empty()),
+        aur: !helpers.is_empty(),
+        helpers,
+        firmware: has("fwupdmgr"),
         flatpak: std::path::Path::new("/usr/bin/flatpak").is_file(),
-        chaotic_aur: chaotic_status().enabled,
+        chaotic_aur: repos.is_some_and(|raw| raw.lines().any(|l| l.trim() == "chaotic-aur")),
     }
 }
 
@@ -426,25 +422,22 @@ pub struct ChaoticStatus {
     pub mirrorlist: bool,
 }
 
-pub fn chaotic_status() -> ChaoticStatus {
-    let enabled = std::fs::read_to_string("/etc/pacman.conf")
-        .map(|s| s.lines().any(|l| l.trim() == "[chaotic-aur]"))
-        .unwrap_or(false);
-    let local = local_versions().unwrap_or_default();
-    let keyring = local.contains_key("chaotic-keyring");
-    let mirrorlist = local.contains_key("chaotic-mirrorlist");
-    ChaoticStatus {
+pub fn chaotic_status() -> Result<ChaoticStatus> {
+    let enabled = run("pacman-conf", &["--repo-list"])?
+        .lines()
+        .any(|l| l.trim() == "chaotic-aur");
+    let local = local_versions()?;
+    Ok(ChaoticStatus {
         enabled,
-        keyring,
-        mirrorlist,
-    }
+        keyring: local.contains_key("chaotic-keyring"),
+        mirrorlist: local.contains_key("chaotic-mirrorlist"),
+    })
 }
 
 type CatalogCache = HashMap<String, (std::time::Instant, Vec<Package>)>;
 
 fn catalog_cache() -> &'static std::sync::Mutex<CatalogCache> {
-    static CACHE: std::sync::OnceLock<std::sync::Mutex<CatalogCache>> =
-        std::sync::OnceLock::new();
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<CatalogCache>> = std::sync::OnceLock::new();
     CACHE.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
 }
 
@@ -454,7 +447,12 @@ pub fn invalidate_cache() {
     }
 }
 
-fn cached_source(action: &str, source: &str, helper_name: &str, query: &str) -> Result<Vec<Package>> {
+fn cached_source(
+    action: &str,
+    source: &str,
+    helper_name: &str,
+    query: &str,
+) -> Result<Vec<Package>> {
     let key = format!("{action}\0{source}\0{helper_name}\0{query}");
     let ttl = std::time::Duration::from_secs(120);
     if let Ok(guard) = catalog_cache().lock() {
@@ -474,6 +472,10 @@ fn cached_source(action: &str, source: &str, helper_name: &str, query: &str) -> 
         query: query.into(),
     })?;
     if let Ok(mut guard) = catalog_cache().lock() {
+        guard.retain(|_, (stamp, _)| stamp.elapsed() < ttl);
+        if guard.len() >= 32 {
+            guard.clear();
+        }
         guard.insert(key, (std::time::Instant::now(), items.clone()));
     }
     Ok(items)
@@ -498,6 +500,46 @@ fn interleave(lists: Vec<Vec<Package>>) -> Vec<Package> {
     merged
 }
 
+fn merge_sources(rows: Vec<Package>, preference: &str) -> Vec<Package> {
+    let mut indices = HashMap::<String, usize>::new();
+    let mut result = Vec::<Package>::new();
+    let rank = |p: &Package| match p.source.as_str() {
+        "Pacman"
+            if matches!(
+                p.repo.as_str(),
+                "core"
+                    | "extra"
+                    | "multilib"
+                    | "core-testing"
+                    | "extra-testing"
+                    | "multilib-testing"
+            ) =>
+        {
+            0
+        }
+        s if s == preference => 1,
+        "Pacman" => 2,
+        "Chaotic-AUR" => 3,
+        _ => 4,
+    };
+    for mut p in rows {
+        if matches!(p.source.as_str(), "Pacman" | "AUR" | "Chaotic-AUR") {
+            if let Some(&i) = indices.get(&p.id) {
+                let primary = &mut result[i];
+                if rank(&p) < rank(primary) {
+                    p.alternatives = std::mem::take(&mut primary.alternatives);
+                    std::mem::swap(primary, &mut p);
+                }
+                primary.alternatives.push(p);
+                continue;
+            }
+            indices.insert(p.id.clone(), result.len());
+        }
+        result.push(p);
+    }
+    result
+}
+
 pub fn list_page(req: PageRequest) -> Result<PageResponse> {
     let action = req.action.as_str();
     let src = req.source.as_str();
@@ -508,6 +550,7 @@ pub fn list_page(req: PageRequest) -> Result<PageResponse> {
         ""
     };
 
+    let mut warnings = Vec::new();
     let all_items = if src == "All" {
         let info = integrations();
         let mut active_sources: Vec<&str> = Vec::new();
@@ -529,8 +572,9 @@ pub fn list_page(req: PageRequest) -> Result<PageResponse> {
         let mut lists = Vec::new();
         for s in active_sources {
             let q = if s == "AUR" { aur_query } else { "" };
-            if let Ok(items) = cached_source(action, s, &req.helper, q) {
-                lists.push(items);
+            match cached_source(action, s, &req.helper, q) {
+                Ok(items) => lists.push(items),
+                Err(e) => warnings.push(format!("{s}: {e}")),
             }
         }
         interleave(lists)
@@ -540,10 +584,19 @@ pub fn list_page(req: PageRequest) -> Result<PageResponse> {
         } else {
             src
         };
-        let q = if mapped_source == "AUR" { aur_query } else { "" };
+        let q = if mapped_source == "AUR" {
+            aur_query
+        } else {
+            ""
+        };
         cached_source(action, mapped_source, &req.helper, q)?
     };
 
+    let all_items = if action == "explore" && src == "All" && !req.separate_sources {
+        merge_sources(all_items, &req.preference)
+    } else {
+        all_items
+    };
     let needle = trimmed.to_ascii_lowercase();
     let filtered: Vec<Package> = if needle.is_empty() {
         all_items
@@ -551,10 +604,20 @@ pub fn list_page(req: PageRequest) -> Result<PageResponse> {
         all_items
             .into_iter()
             .filter(|p| {
-                p.source == "AUR"
-                    || [p.id.as_str(), p.name.as_str(), p.repo.as_str(), p.description.as_str()]
-                        .iter()
-                        .any(|field| field.to_ascii_lowercase().contains(&needle))
+                (action == "explore" && !aur_query.is_empty() && p.source == "AUR")
+                    || p.alternatives.iter().any(|alt| {
+                        (alt.source == "AUR" && !aur_query.is_empty())
+                            || alt.description.to_ascii_lowercase().contains(&needle)
+                            || alt.repo.to_ascii_lowercase().contains(&needle)
+                    })
+                    || [
+                        p.id.as_str(),
+                        p.name.as_str(),
+                        p.repo.as_str(),
+                        p.description.as_str(),
+                    ]
+                    .iter()
+                    .any(|field| field.to_ascii_lowercase().contains(&needle))
             })
             .collect()
     };
@@ -565,14 +628,16 @@ pub fn list_page(req: PageRequest) -> Result<PageResponse> {
     let page = req.page.clamp(1, total_pages);
     let start = (page - 1) * page_size;
     let end = (start + page_size).min(total);
-    let items = if start < total {
+    let mut items = if start < total {
         filtered[start..end].to_vec()
     } else {
         Vec::new()
     };
 
+    super::origins::annotate(&mut items);
     Ok(PageResponse {
         items,
+        warnings,
         total,
         page,
         total_pages,
@@ -581,7 +646,7 @@ pub fn list_page(req: PageRequest) -> Result<PageResponse> {
 
 pub fn list(r: Request) -> Result<Vec<Package>> {
     let source = r.package.source.as_str();
-    match (r.action.as_str(), source) {
+    let mut rows = match (r.action.as_str(), source) {
         ("installed", "Pacman") => inventory(false),
         ("installed", "Identified") => inventory(true),
         ("installed", "Chaotic-AUR") => Ok(inventory(false)?
@@ -590,7 +655,7 @@ pub fn list(r: Request) -> Result<Vec<Package>> {
             .collect()),
         ("explore", "Pacman") => repositories(),
         ("explore", "Chaotic-AUR") => {
-            if !chaotic_status().enabled {
+            if !chaotic_status()?.enabled {
                 return Ok(vec![]);
             }
             Ok(repositories()?
@@ -612,7 +677,47 @@ pub fn list(r: Request) -> Result<Vec<Package>> {
         ("updates", "Firmware") => firmware(),
         ("installed", "Local") => super::local::installed(),
         _ => bail!("Unsupported package provider"),
+    }?;
+    if r.action == "updates" && matches!(source, "Pacman" | "AUR") {
+        super::origins::annotate(&mut rows);
+        if source == "Pacman" && !rows.is_empty() {
+            let sync = run("pacman", &["-Sl"])?;
+            let mut targets: HashMap<_, _> = rows.iter_mut().map(|p| (p.id.clone(), p)).collect();
+            for line in sync.lines() {
+                let mut fields = line.split_whitespace();
+                if let (Some(repo), Some(id)) = (fields.next(), fields.next()) {
+                    if let Some(p) = targets.remove(id) {
+                        p.repo = repo.into();
+                        if repo == "chaotic-aur" {
+                            p.source = "Chaotic-AUR".into();
+                        }
+                    }
+                }
+            }
+        }
     }
+    Ok(rows)
+}
+
+fn aur_info(id: &str) -> Result<AurEntry> {
+    let res = aur_fetch(&[
+        "-fsS",
+        "--max-time",
+        "20",
+        "-G",
+        "https://aur.archlinux.org/rpc/",
+        "--data",
+        "v=5&type=info",
+        "--data-urlencode",
+        &format!("arg[]={id}"),
+    ])?;
+    if let Some(error) = res.error {
+        bail!("{error}");
+    }
+    res.results
+        .into_iter()
+        .find(|entry| entry.name == id)
+        .context("Package not found in AUR")
 }
 
 pub fn details(p: Package) -> Result<String> {
@@ -622,38 +727,38 @@ pub fn details(p: Package) -> Result<String> {
     validate(&p.id)?;
     let id = p.id.as_str();
     match p.source.as_str() {
-        "PKGBUILD" if !p.repo.is_empty() => {
-            validate(&p.repo)?;
-            run(
+        "PKGBUILD" => {
+            // Helpers return package names for updates, including split packages.
+            let base = if p.repo.is_empty() {
+                aur_info(id)?.package_base
+            } else {
+                p.repo
+            };
+            validate(&base)?;
+            ensure!(!base.contains('/'), "Invalid AUR package base");
+            let raw = run(
                 "curl",
                 &[
                     "-fsS",
                     "--max-time",
                     "20",
-                    &format!(
-                        "https://aur.archlinux.org/cgit/aur.git/plain/PKGBUILD?h={}",
-                        p.repo
-                    ),
+                    "--max-filesize",
+                    "524288",
+                    "-G",
+                    "https://aur.archlinux.org/cgit/aur.git/plain/PKGBUILD",
+                    "--data-urlencode",
+                    &format!("h={base}"),
                 ],
-            )
+            )?;
+            ensure!(
+                !raw.trim().is_empty() && !raw.trim_start().starts_with('<'),
+                "AUR did not return a PKGBUILD. Try again later."
+            );
+            Ok(raw)
         }
         "Pacman" | "AUR" | "Chaotic-AUR" if p.installed => run("pacman", &["-Qi", "--", id]),
         "AUR" => {
-            let res = aur_fetch(&[
-                "-fsS",
-                "--max-time",
-                "20",
-                "-G",
-                "https://aur.archlinux.org/rpc/",
-                "--data",
-                "v=5&type=info",
-                "--data-urlencode",
-                &format!("arg[]={id}"),
-            ])?;
-            if let Some(error) = res.error {
-                bail!("{error}");
-            }
-            let entry = res.results.into_iter().next().context("Package not found in AUR")?;
+            let entry = aur_info(id)?;
             let join = |v: Option<Vec<String>>| {
                 v.filter(|x| !x.is_empty())
                     .map(|x| x.join("  "))
@@ -751,16 +856,20 @@ fn read_icon_data_uri(path: &std::path::Path) -> Option<String> {
     Some(format!("data:{mime};base64,{}", base64_encode(&bytes)))
 }
 
-fn resolve_icon_from_desktop(id: &str, name: &str) -> Option<String> {
-    let home = dirs::home_dir();
-    let mut app_dirs = vec![
-        std::path::PathBuf::from("/usr/share/applications"),
-        std::path::PathBuf::from("/var/lib/flatpak/exports/share/applications"),
-    ];
-    if let Some(h) = &home {
-        app_dirs.push(h.join(".local/share/applications"));
-        app_dirs.push(h.join(".local/share/flatpak/exports/share/applications"));
+fn data_roots() -> Vec<std::path::PathBuf> {
+    let mut roots: Vec<_> = dirs::data_dir().into_iter().collect();
+    if let Some(data) = roots.first() {
+        roots.push(data.join("flatpak/exports/share"));
     }
+    let paths = std::env::var_os("XDG_DATA_DIRS")
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    roots.extend(std::env::split_paths(&paths).filter(|p| p.is_absolute()));
+    roots.push("/var/lib/flatpak/exports/share".into());
+    roots
+}
+fn resolve_icon_from_desktop(id: &str, name: &str) -> Option<String> {
+    let app_dirs = data_roots().into_iter().map(|p| p.join("applications"));
     let id_lower = id.to_ascii_lowercase();
     let name_lower = name.to_ascii_lowercase();
     let stripped = id_lower
@@ -822,8 +931,8 @@ fn resolve_icon_from_desktop(id: &str, name: &str) -> Option<String> {
 fn flatpak_appstream_dirs() -> Vec<std::path::PathBuf> {
     let mut dirs = Vec::new();
     let mut bases = vec![std::path::PathBuf::from("/var/lib/flatpak/appstream")];
-    if let Some(h) = dirs::home_dir() {
-        bases.insert(0, h.join(".local/share/flatpak/appstream"));
+    if let Some(h) = dirs::data_dir() {
+        bases.insert(0, h.join("flatpak/appstream"));
     }
     for base in bases {
         let Ok(remotes) = std::fs::read_dir(&base) else {
@@ -883,15 +992,10 @@ pub fn package_icon(id: &str, name: &str) -> Option<String> {
         }
     }
 
-    let home = dirs::home_dir();
-    let mut icon_roots = vec![
-        std::path::PathBuf::from("/usr/share/icons/hicolor"),
-        std::path::PathBuf::from("/var/lib/flatpak/exports/share/icons/hicolor"),
-    ];
-    if let Some(h) = &home {
-        icon_roots.insert(0, h.join(".local/share/icons/hicolor"));
-        icon_roots.insert(1, h.join(".local/share/flatpak/exports/share/icons/hicolor"));
-    }
+    let icon_roots: Vec<_> = data_roots()
+        .into_iter()
+        .map(|p| p.join("icons/hicolor"))
+        .collect();
     let appstream_roots = flatpak_appstream_dirs();
 
     let mut found = None;
@@ -922,7 +1026,10 @@ pub fn package_icon(id: &str, name: &str) -> Option<String> {
                 ("48x48", "png"),
                 ("256x256", "png"),
             ] {
-                let icon_path = root.join(size).join("apps").join(format!("{candidate}.{ext}"));
+                let icon_path = root
+                    .join(size)
+                    .join("apps")
+                    .join(format!("{candidate}.{ext}"));
                 if let Some(uri) = read_icon_data_uri(&icon_path) {
                     found = Some(uri);
                     break 'outer;
@@ -946,6 +1053,9 @@ pub fn package_icon(id: &str, name: &str) -> Option<String> {
     }
 
     if let Ok(mut guard) = cache.lock() {
+        if guard.len() >= 256 {
+            guard.clear();
+        }
         guard.insert(key, found.clone());
     }
     found
@@ -1007,4 +1117,27 @@ mod arch_tests {
         );
         Ok(())
     }
+}
+
+#[test]
+fn merge_only_exact_native_matches() {
+    let aur = Package::new("AUR", "demo", "2");
+    let chaotic = Package::new("Chaotic-AUR", "demo", "1");
+    let mut official = Package::new("Pacman", "demo", "1");
+    official.repo = "extra".into();
+    let mut rows = vec![
+        aur,
+        Package::new("Flatpak", "demo", "1"),
+        chaotic,
+        Package::new("AUR", "demo-git", "1"),
+    ];
+    let merged = merge_sources(rows.clone(), "Automatic");
+    assert_eq!(merged.len(), 3);
+    assert_eq!(merged[0].source, "Chaotic-AUR");
+    assert_eq!(merged[0].alternatives[0].version, "2");
+    assert_eq!(merge_sources(rows.clone(), "AUR")[0].source, "AUR");
+    rows.push(official);
+    let merged = merge_sources(rows, "AUR");
+    assert_eq!(merged[0].repo, "extra");
+    assert_eq!(merged[0].alternatives.len(), 2);
 }

@@ -1,6 +1,6 @@
 {
   "productName": "ArchDeck",
-  "identifier": "org.archdeck.app",
+  "identifier": "org.archdeck.desktop",
   "version": "../package.json",
   "build": {
     "beforeDevCommand": "pnpm dev",

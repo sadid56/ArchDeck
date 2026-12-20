@@ -1,6 +1,8 @@
 pub mod local;
+mod origins;
 pub mod packages;
 pub mod preferences;
+pub mod safety;
 pub mod system;
 pub mod transaction;
 use anyhow::{ensure, Context, Result};
@@ -19,9 +21,14 @@ pub fn read(bin: &str, args: &[&str], empty_codes: &[i32]) -> Result<String> {
         };
         anyhow::bail!("{bin} unavailable. Install {package} to enable this feature.")
     }
-    let out = Command::new("/usr/bin/timeout")
+    let mut command = Command::new("/usr/bin/timeout");
+    command
         .args(["-k", "3", "90"])
-        .arg(format!("/usr/bin/{bin}"))
+        .arg(format!("/usr/bin/{bin}"));
+    if bin == "curl" {
+        command.args(["-q", "--proto", "=https", "--max-filesize", "16777216"]);
+    }
+    let out = command
         .args(args)
         .env("LC_ALL", "C")
         .env("COLUMNS", "0")

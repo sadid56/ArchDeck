@@ -1,4 +1,5 @@
 //! Settings and the Pacman timer must outlive the main WebView.
+use crate::notifier::{Notice, NoticeKind, NotificationPrefs, Notifier};
 use crate::services::{packages, preferences};
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -17,6 +18,10 @@ use tempfile::NamedTempFile;
 
 const RETRY_DELAY: Duration = Duration::from_secs(60);
 
+fn default_watch_interval() -> u64 {
+    30
+}
+
 #[derive(Clone, Debug, PartialEq)]
 enum Command {
     Schedule(Option<Duration>),
@@ -30,6 +35,10 @@ pub struct Options {
     auto: bool,
     interval: u64,
     tray_icon: String,
+    #[serde(default)]
+    notifications: NotificationPrefs,
+    #[serde(default = "default_watch_interval")]
+    watch_interval: u64,
 }
 
 impl Options {
@@ -37,6 +46,10 @@ impl Options {
         ensure!(
             matches!(self.interval, 1 | 3 | 6 | 12 | 24),
             "Unsupported update interval"
+        );
+        ensure!(
+            matches!(self.watch_interval, 0 | 10 | 30 | 60 | 300),
+            "Unsupported OS watcher interval"
         );
         Ok(self.auto.then(|| Duration::from_secs(self.interval * 3600)))
     }
@@ -73,6 +86,10 @@ impl Background {
                 if let Err(err) = preferences::tray_icon(app, &saved.tray_icon) {
                     eprintln!("Using default icon: {err}")
                 }
+            }
+            if let Some(notifier) = app.try_state::<Notifier>() {
+                notifier.set_prefs(saved.notifications.clone());
+                notifier.set_watch_interval(saved.watch_interval);
             }
             sender.send(Command::Schedule(saved.schedule()?))?;
         }
@@ -119,49 +136,25 @@ impl Background {
 
 #[tauri::command]
 pub fn configure_background(
+    app: AppHandle,
     state: tauri::State<Background>,
     options: Options,
 ) -> Result<(), String> {
+    let prefs = options.notifications.clone();
+    let watch_interval = options.watch_interval;
     state
         .apply(options)
-        .map_err(|e| format!("Cannot save background settings: {e:#}"))
+        .map_err(|e| format!("Cannot save background settings: {e:#}"))?;
+    if let Some(notifier) = app.try_state::<Notifier>() {
+        notifier.set_prefs(prefs);
+        notifier.set_watch_interval(watch_interval);
+    }
+    Ok(())
 }
 
 #[tauri::command]
 pub fn guard_window(state: tauri::State<Background>, active: bool) {
     state.reviewing.store(active, Ordering::Release);
-}
-
-pub fn send_update_notification(app: AppHandle, title: String, body: String) {
-    let _ = std::thread::Builder::new()
-        .name("notify-updates".into())
-        .spawn(move || {
-            let out = std::process::Command::new("/usr/bin/notify-send")
-                .args([
-                    "--app-name=ArchDeck",
-                    "--icon=archdeck",
-                    "--action=default=Open Updates",
-                    &title,
-                    &body,
-                ])
-                .output();
-            match out {
-                Ok(output) if output.status.success() => {
-                    let action = String::from_utf8_lossy(&output.stdout);
-                    if action.trim() == "default" {
-                        crate::restore_to(&app, Some("/updates"));
-                    }
-                }
-                Ok(output) => {
-                    eprintln!(
-                        "Desktop notification failed ({}): {}",
-                        output.status,
-                        String::from_utf8_lossy(&output.stderr).trim()
-                    );
-                }
-                Err(err) => eprintln!("Desktop notification unavailable: {err}"),
-            }
-        });
 }
 
 fn next_wait(succeeded: bool, retried: &mut bool, interval: Duration) -> Duration {
@@ -224,11 +217,17 @@ fn worker(app: AppHandle, status: MenuItem<Wry>, rx: Receiver<Command>) {
                         n => format!("{n} system updates available"),
                     };
                     let _ = status.set_text(&message);
-                    if count > 0 && previous != Some(count) {
-                        if app.get_webview_window("main").is_some() {
-                            let _ = app.emit_to("main", "system-updates", count);
+                    if let Some(notifier) = app.try_state::<Notifier>() {
+                        if count > 0 {
+                            if previous != Some(count) && app.get_webview_window("main").is_some() {
+                                let _ = app.emit_to("main", "system-updates", count);
+                            }
+                            notifier.send(Notice::updates(count));
+                        } else {
+                            notifier.clear(NoticeKind::Updates);
                         }
-                        send_update_notification(app.clone(), "ArchDeck".into(), message);
+                        notifier.check_news();
+                        notifier.scan_system();
                     }
                     previous = Some(count);
                     true

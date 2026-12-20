@@ -34,21 +34,15 @@ export function MirrorsCard({
             size={14}
             className={`text-text-muted transition-transform ${open ? "" : "-rotate-90"}`}
           />
-          <span className="font-semibold text-xs text-text-secondary">
-            Active mirrors
-          </span>
+          <span className="font-semibold text-xs text-text-secondary">Active mirrors</span>
           {mirrors.length > 0 && (
-            <span className="text-[11px] text-text-muted">
-              · {mirrors.length}
-            </span>
+            <span className="text-[11px] text-text-muted">· {mirrors.length}</span>
           )}
         </button>
         <Button
           size="sm"
           variant="ghost"
-          leftIcon={
-            <RefreshCw size={13} className={isFetching ? "animate-spin" : ""} />
-          }
+          leftIcon={<RefreshCw size={13} className={isFetching ? "animate-spin" : ""} />}
           disabled={isFetching}
           onClick={onPing}
         >
@@ -89,16 +83,12 @@ export function MirrorsCard({
                   <span className="text-xs font-medium text-text-primary truncate">
                     {mirror.host}
                   </span>
-                  <span className="text-[11px] text-text-muted shrink-0">
-                    · {mirror.repo}
-                  </span>
+                  <span className="text-[11px] text-text-muted shrink-0">· {mirror.repo}</span>
                 </div>
                 <span
                   className={`shrink-0 px-2 py-0.5 rounded-md text-[11px] font-mono font-medium border tabular-nums ${pingClass(mirror.latency_ms)}`}
                 >
-                  {mirror.latency_ms !== null
-                    ? `${mirror.latency_ms} ms`
-                    : "Timeout"}
+                  {mirror.latency_ms !== null ? `${mirror.latency_ms} ms` : "Timeout"}
                 </span>
               </div>
             ))}

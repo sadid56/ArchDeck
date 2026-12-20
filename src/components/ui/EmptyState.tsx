@@ -26,11 +26,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
       </span>
       <div className="space-y-1 max-w-sm">
         <p className="font-semibold text-sm text-text-primary">{title}</p>
-        {description && (
-          <p className="text-xs text-text-muted leading-relaxed">
-            {description}
-          </p>
-        )}
+        {description && <p className="text-xs text-text-muted leading-relaxed">{description}</p>}
       </div>
       {action && <div className="pt-1">{action}</div>}
     </Card>

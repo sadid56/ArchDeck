@@ -1,14 +1,6 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { invoke } from "@tauri-apps/api/core";
-import {
-  Activity,
-  AlertTriangle,
-  CheckCircle2,
-  Cog,
-  RefreshCw,
-  Search,
-} from "lucide-react";
+import { Activity, AlertTriangle, CheckCircle2, Cog, RefreshCw, Search } from "lucide-react";
+import { useServices } from "@/api";
 import { StatCard } from "@/components/ui/StatCard";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -26,35 +18,22 @@ export function Services({ review }: { review: Review }) {
   const [limit, setLimit] = useState(50);
   const [selected, setSelected] = useState<ServiceUnit | null>(null);
 
-  const state = useQuery({
-    queryKey: ["services"],
-    queryFn: () => invoke<ServiceUnit[]>("services"),
-  });
+  const state = useServices();
 
   const units = state.data ?? [];
-  const runningCount = units.filter(
-    (u) => u.active === "active" && u.sub === "running",
-  ).length;
-  const failedCount = units.filter(
-    (u) => u.active === "failed" || u.sub === "failed",
-  ).length;
+  const runningCount = units.filter((u) => u.active === "active" && u.sub === "running").length;
+  const failedCount = units.filter((u) => u.active === "failed" || u.sub === "failed").length;
 
   const needle = search.trim().toLowerCase();
   const filtered = units.filter((u) => {
-    if (
-      filter === "running" &&
-      !(u.active === "active" && u.sub === "running")
-    ) {
+    if (filter === "running" && !(u.active === "active" && u.sub === "running")) {
       return false;
     }
     if (filter === "failed" && !(u.active === "failed" || u.sub === "failed")) {
       return false;
     }
     if (!needle) return true;
-    return (
-      u.name.toLowerCase().includes(needle) ||
-      u.description.toLowerCase().includes(needle)
-    );
+    return u.name.toLowerCase().includes(needle) || u.description.toLowerCase().includes(needle);
   });
 
   const cards: {
@@ -116,12 +95,7 @@ export function Services({ review }: { review: Review }) {
           size="sm"
           variant="secondary"
           className="h-8 rounded-lg"
-          leftIcon={
-            <RefreshCw
-              size={14}
-              className={state.isFetching ? "animate-spin" : ""}
-            />
-          }
+          leftIcon={<RefreshCw size={14} className={state.isFetching ? "animate-spin" : ""} />}
           disabled={state.isFetching}
           onClick={() => state.refetch()}
         >
@@ -175,11 +149,7 @@ export function Services({ review }: { review: Review }) {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
               {filtered.slice(0, limit).map((unit) => (
-                <ServiceCard
-                  key={unit.name}
-                  unit={unit}
-                  onSelect={() => setSelected(unit)}
-                />
+                <ServiceCard key={unit.name} unit={unit} onSelect={() => setSelected(unit)} />
               ))}
             </div>
           )}

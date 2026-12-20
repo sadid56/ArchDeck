@@ -1,14 +1,6 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { invoke } from "@tauri-apps/api/core";
-import {
-  ChevronRight,
-  FileLock2,
-  Flame,
-  RefreshCw,
-  Shield,
-  ShieldCheck,
-} from "lucide-react";
+import { ChevronRight, FileLock2, Flame, RefreshCw, Shield, ShieldCheck } from "lucide-react";
+import { useArchAudit, useSecurityStatus } from "@/api";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { StatCard } from "@/components/ui/StatCard";
@@ -20,29 +12,20 @@ import {
   formatPermissionDetail,
   parseAdvisories,
   type FirewallService,
-  type SecurityStatus,
 } from "@/features/security/types";
 import type { Review } from "@/types";
 
 export function Security({ review }: { review: Review }) {
   const [selectedFw, setSelectedFw] = useState<FirewallService | null>(null);
 
-  const status = useQuery({
-    queryKey: ["security-status"],
-    queryFn: () => invoke<SecurityStatus>("security_status"),
-  });
+  const status = useSecurityStatus();
 
   const data = status.data;
-  const audit = useQuery({
-    queryKey: ["arch-audit"],
-    queryFn: () => invoke<string>("arch_audit"),
-    enabled: !!data?.arch_audit_installed,
-  });
+  const audit = useArchAudit(!!data?.arch_audit_installed);
 
   const activeFirewall = data?.firewalls.find((f) => f.active === "active");
   const badPerms = data?.permissions.filter((p) => !p.ok).length ?? 0;
-  const advisories =
-    audit.data !== undefined ? parseAdvisories(audit.data) : undefined;
+  const advisories = audit.data !== undefined ? parseAdvisories(audit.data) : undefined;
 
   return (
     <>
@@ -54,12 +37,7 @@ export function Security({ review }: { review: Review }) {
           size="sm"
           variant="secondary"
           className="h-8 rounded-lg"
-          leftIcon={
-            <RefreshCw
-              size={14}
-              className={status.isFetching ? "animate-spin" : ""}
-            />
-          }
+          leftIcon={<RefreshCw size={14} className={status.isFetching ? "animate-spin" : ""} />}
           disabled={status.isFetching}
           onClick={() => status.refetch()}
         >
@@ -86,8 +64,14 @@ export function Security({ review }: { review: Review }) {
         <>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <StatCard
-              label="Firewall"
-              value={activeFirewall ? activeFirewall.name : "Inactive"}
+              label="Firewall service"
+              value={
+                activeFirewall
+                  ? activeFirewall.name
+                  : data?.firewalls.some((f) => f.active === "unknown")
+                    ? "Unknown"
+                    : "Inactive"
+              }
               icon={Flame}
             />
             <StatCard
@@ -98,13 +82,15 @@ export function Security({ review }: { review: Review }) {
             <StatCard
               label="Security advisories"
               value={
-                data?.arch_audit_installed
-                  ? advisories !== undefined
-                    ? advisories.length > 0
-                      ? `${advisories.length} found`
-                      : "Clean"
-                    : "Not scanned"
-                  : "Not installed"
+                audit.error
+                  ? "Scan failed"
+                  : data?.arch_audit_installed
+                    ? advisories !== undefined
+                      ? advisories.length > 0
+                        ? `${advisories.length} found`
+                        : "Clean"
+                      : "Not scanned"
+                    : "Not installed"
               }
               icon={ShieldCheck}
             />
@@ -129,9 +115,7 @@ export function Security({ review }: { review: Review }) {
                       className="w-full py-2.5 first:pt-1 last:pb-0 flex items-center justify-between gap-3 text-left cursor-pointer disabled:cursor-default hover:opacity-90"
                     >
                       <div className="min-w-0">
-                        <div className="font-medium text-xs text-text-primary">
-                          {fw.name}
-                        </div>
+                        <div className="font-medium text-xs text-text-primary">{fw.name}</div>
                         <div className="text-[11px] text-text-muted">
                           {notInstalled
                             ? "Unit not installed"
@@ -150,15 +134,9 @@ export function Security({ review }: { review: Review }) {
                                 : "bg-surface-subtle text-text-secondary border-surface-border"
                           }`}
                         >
-                          {isActive
-                            ? "Active"
-                            : notInstalled
-                              ? "Not installed"
-                              : "Inactive"}
+                          {isActive ? "Active" : notInstalled ? "Not installed" : fw.active}
                         </span>
-                        {!notInstalled && (
-                          <ChevronRight size={14} className="text-text-muted" />
-                        )}
+                        {!notInstalled && <ChevronRight size={14} className="text-text-muted" />}
                       </div>
                     </button>
                   );

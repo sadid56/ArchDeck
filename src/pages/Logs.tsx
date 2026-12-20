@@ -1,13 +1,6 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { invoke } from "@tauri-apps/api/core";
-import {
-  ChevronDown,
-  RefreshCw,
-  ScrollText,
-  Search,
-  Trash2,
-} from "lucide-react";
+import { ChevronDown, RefreshCw, ScrollText, Search, Trash2 } from "lucide-react";
+import { useLogs } from "@/api";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -27,27 +20,16 @@ const LOG_SOURCES = [
 
 type LogSource = (typeof LOG_SOURCES)[number]["id"];
 
-export function Logs({
-  errors,
-  clearErrors,
-}: {
-  errors: string[];
-  clearErrors: () => void;
-}) {
+export function Logs({ errors, clearErrors }: { errors: string[]; clearErrors: () => void }) {
   const [source, setSource] = useState<LogSource>("boot-errors");
   const [menuOpen, setMenuOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [copied, setCopied] = useState(false);
 
   const isAppErrors = source === "app-errors";
-  const state = useQuery({
-    queryKey: ["logs", source],
-    queryFn: () => invoke<string>("logs", { source, unit: "" }),
-    enabled: !isAppErrors,
-  });
+  const state = useLogs(source, "", !isAppErrors);
 
-  const activeLabel =
-    LOG_SOURCES.find((s) => s.id === source)?.label ?? "Select log source";
+  const activeLabel = LOG_SOURCES.find((s) => s.id === source)?.label ?? "Select log source";
 
   const rawText = isAppErrors ? errors.join("\n") : (state.data ?? "");
   const needle = search.trim().toLowerCase();
@@ -122,12 +104,7 @@ export function Logs({
             size="sm"
             variant="secondary"
             className="h-8 rounded-lg"
-            leftIcon={
-              <RefreshCw
-                size={14}
-                className={state.isFetching ? "animate-spin" : ""}
-              />
-            }
+            leftIcon={<RefreshCw size={14} className={state.isFetching ? "animate-spin" : ""} />}
             disabled={state.isFetching}
             onClick={() => state.refetch()}
           >
@@ -151,18 +128,11 @@ export function Logs({
       ) : !isAppErrors && state.error ? (
         <Status state={{ error: state.error, isFetching: false }} />
       ) : lines.length ? (
-        <LogViewer
-          label={activeLabel}
-          lines={lines}
-          copied={copied}
-          onCopy={copyLogs}
-        />
+        <LogViewer label={activeLabel} lines={lines} copied={copied} onCopy={copyLogs} />
       ) : (
         <EmptyState
           icon={<ScrollText size={22} />}
-          title={
-            isAppErrors ? "No errors this session" : "No matching log entries"
-          }
+          title={isAppErrors ? "No errors this session" : "No matching log entries"}
           description={
             search.trim()
               ? `No log lines matched "${search.trim()}".`
@@ -172,11 +142,7 @@ export function Logs({
           }
           action={
             search.trim() ? (
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => setSearch("")}
-              >
+              <Button size="sm" variant="secondary" onClick={() => setSearch("")}>
                 Clear filter
               </Button>
             ) : undefined

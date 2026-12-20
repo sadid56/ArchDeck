@@ -15,10 +15,7 @@ export interface TabsProps<T extends string = string> {
   className?: string;
 }
 
-const sizeClasses: Record<
-  NonNullable<TabsProps["size"]>,
-  { wrapper: string; tab: string }
-> = {
+const sizeClasses: Record<NonNullable<TabsProps["size"]>, { wrapper: string; tab: string }> = {
   xs: { wrapper: "p-0.5 text-[10px]", tab: "px-2 py-0.5" },
   sm: { wrapper: "p-0.5 text-[11px]", tab: "px-2.5 py-1" },
   md: { wrapper: "p-0.5 text-xs", tab: "px-3 py-1" },
@@ -51,9 +48,7 @@ export function Tabs<T extends string = string>({
             title={item.title}
             onClick={() => onChange(item.id)}
             className={`${s.tab} rounded-md font-medium transition-colors cursor-pointer ${
-              active
-                ? "bg-accent-soft text-accent"
-                : "text-text-secondary hover:text-text-primary"
+              active ? "bg-accent-soft text-accent" : "text-text-secondary hover:text-text-primary"
             }`}
           >
             {item.label}

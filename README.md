@@ -18,26 +18,23 @@ Enable **Close to lightweight tray** in Settings. Closing the main window releas
 
 **Start in lightweight tray at login** and `archdeck --tray` start without creating a window. Open the UI once after upgrading to sync your existing settings. Optional Pacman checks run in Rust at the selected interval, even without a window. A changed nonzero count triggers an in-app toast or a desktop notification via libnotify. The tray menu also shows the last check status. Desktop notifications and tray visibility depend on your desktop session.
 
-## System Doctor
+## System safety
 
-Overview summarizes the same diagnostic results as System Doctor. Open a finding for evidence, what to check next and available actions. The default scan uses local data. **Run full scan** adds package file checks, broken links, rebuild candidates and an online advisory lookup. Unavailable tools and incomplete checks are shown separately from passed checks.
+- **Pacman lock recovery** is manual. A lock can mean an update is still running. Only proceed after an interrupted transaction when every package manager has stopped. In Maintenance, refresh after the five-minute minimum age, verify the displayed path and choose **Review lock**. Type `UNLOCK` to confirm. The privileged helper checks the same lock twice and stops on an active user, changed file or failed probe. The minimum age alone does not establish that a lock is stale. Keep other package tools closed until recovery finishes, then run **Verify package database**. Removing a lock does not repair an interrupted upgrade.
 
-- **System integrity** checks the Pacman database, transaction boundaries, package files, keyring files and upgrade exclusions.
-- **Kernel & Drivers** compares the running release against packaged module trees and inspects headers, DKMS status and visible boot warnings.
-- **Services** lists failed system units. Inspect the journal and confirm before restarting a failed service. ArchDeck checks the failed list again afterward.
-- **Configuration** inspects readable paths for pending merges and runs fstab verification.
-- **Backup & Recovery** lists and creates snapshots with an existing Snapper root configuration. It also saves explicitly installed repository package names under the user data directory. Review missing names before reinstalling current versions. This does not restore personal files, exact versions or the entire filesystem.
-- **History** reads recent Pacman changes and stores the last 200 ArchDeck actions locally. **System Logs** shows up to 100 visible errors from the current boot.
-
-Root storage or inode usage of 90% triggers a warning and 100% triggers a critical finding. A missing tool, inaccessible journal or failed probe cannot establish that a system is healthy.
+- **Configuration** backs up affected files under a private `/var/lib/archdeck-*` directory. The terminal displays the location. Pacman configuration and fstab have additional validation. Other application formats require manual review. A failed repository upgrade attempts to restore the configuration file only. Packages, keyring changes and synchronized databases may already have changed.
+- **Security** distinguishes the systemd service state from live firewall rules. Use Live status for UFW. Deletion requires selecting a current numbered rule and confirming it in UFW. Verify management access before enabling a firewall.
+- **Package actions** check for at least 512 MiB free on the Pacman root and primary cache filesystems before installing or upgrading. This minimum does not predict the transaction size. Inspect Pacman's estimates and check shared mounts and boot storage. Removal previews check protected packages and the running kernel.
+- **Diagnostics** use Pacman's configured cache directories, database and log path. Standard Arch system paths and the trusted executable directory remain fixed. Custom mirror layouts require manual review. A failed or incomplete check does not establish system health.
 
 ## Package management
 
-- **Overview** shows the installed Pacman count, first configured cache directory size, orphan count and failed systemd units.
-- **Explore** searches configured repositories by name and description. AUR search uses the RPC API. Select a row to inspect package information or a PKGBUILD.
+- **Overview** shows the installed Pacman count, combined configured cache size, orphan count and failed systemd units.
+- **Explore** searches configured repositories by name and description. The default AUR selection comes from its newest packages feed. Search uses the RPC API. In All, exact native package names share a card. Official repositories take priority. Automatic prefers Chaotic-AUR over AUR when both are available. Choose a different source in package details or set a preference in Settings. Flatpaks stay separate. Select a row to inspect package information or a PKGBUILD.
+- **Switch source** in Explore asks for confirmation before reinstalling an installed package from a different source. Direct installs and switches are recorded in `$XDG_DATA_HOME/archdeck/package-origins.json` (default `~/.local/share/archdeck/`). Missing or changed local package records show Unknown. Source preferences affect browsing and do not pin Pacman upgrades.
 - **Installed** lists Pacman packages, local installations and user/system Flatpaks. Pacman provides versions, installation reasons, sizes, files and reverse dependencies. Foreign packages stay marked Foreign unless you enable AUR matching in Settings. Matching sends foreign names to the AUR and indicates a name match, not verified origin.
-- **Updates** shows Arch news and separate checks for system packages, the chosen AUR helper, Flatpak and firmware. Pacman upgrades use a full system upgrade. Read any manual intervention notices before continuing.
-- **Local installer** accepts Pacman packages, AppImages and tar archives. AppImages replace same-name files under `~/Applications`. Archives use a staging directory under `~/.local/opt/archdeck`. A launcher is created when a single executable, AppRun or desktop entry can be resolved. Only install files you trust.
+- **Updates** shows Arch news and separate checks for system packages, the chosen AUR helper, Flatpak and firmware. Update all performs a full Pacman upgrade before AUR-only updates. Matching native updates count once. Source warnings use the current local repository index and can miss changes introduced by the next sync. Read any manual intervention notices before continuing.
+- **Local installer** accepts Pacman packages, AppImages and tar archives. Only recorded, unchanged AppImages under `~/Applications` can be replaced or removed. Older or external installations are listed as external. Archive extraction accepts regular files, folders and contained relative symlinks, with limits of 4 GiB, 50,000 entries and a 512 MiB disk reserve. Archives use a staging directory under `~/.local/opt/archdeck`. A launcher is created when a single executable, AppRun or desktop entry can be resolved. Only install files you trust.
 - **Maintenance** covers orphan removal, cache retention, journal cleanup, keyring refresh, and mirror ranking. The configuration scan only covers readable paths in /etc.
 - **Security** shows firewall service status and runs arch-audit. The terminal streams interactive prompts and output. Error logs are kept for the current session.
 
@@ -47,7 +44,7 @@ The UI runs without root privileges. The backend constructs program arguments fo
 
 ```sh
 sudo pacman -S --needed base-devel git rust nodejs pnpm webkit2gtk-4.1 \
-  libappindicator-gtk3 librsvg gtk3 pacman-contrib sudo libnotify xdg-utils
+  libappindicator-gtk3 librsvg gtk3 pacman-contrib python util-linux psmisc sudo libnotify xdg-utils
 pnpm install --frozen-lockfile
 pnpm tauri:dev
 ```

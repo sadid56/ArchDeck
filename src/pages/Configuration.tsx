@@ -1,22 +1,15 @@
-import { useQuery } from "@tanstack/react-query";
-import { invoke } from "@tauri-apps/api/core";
 import { CheckCircle2, FileCog, RefreshCw } from "lucide-react";
+import { useConfigs } from "@/api";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Status } from "@/components/Status";
-import {
-  ConfigRow,
-  type ConfigStatus,
-} from "@/features/configuration/ConfigRow";
+import { ConfigRow } from "@/features/configuration/ConfigRow";
 import type { Review } from "@/types";
 
 export function Configuration({ review }: { review: Review }) {
-  const state = useQuery({
-    queryKey: ["configs"],
-    queryFn: () => invoke<ConfigStatus>("configs"),
-  });
+  const state = useConfigs();
 
   const files = state.data?.files ?? [];
   const skipped = state.data?.skipped ?? 0;
@@ -29,9 +22,7 @@ export function Configuration({ review }: { review: Review }) {
             <FileCog size={18} />
           </span>
           <div>
-            <p className="font-semibold text-sm">
-              Pending .pacnew &amp; .pacsave files
-            </p>
+            <p className="font-semibold text-sm">Pending .pacnew &amp; .pacsave files</p>
             <p className="text-text-muted mt-0.5">
               {state.data
                 ? files.length
@@ -46,12 +37,7 @@ export function Configuration({ review }: { review: Review }) {
           size="sm"
           variant="secondary"
           className="h-8 rounded-lg"
-          leftIcon={
-            <RefreshCw
-              size={14}
-              className={state.isFetching ? "animate-spin" : ""}
-            />
-          }
+          leftIcon={<RefreshCw size={14} className={state.isFetching ? "animate-spin" : ""} />}
           disabled={state.isFetching}
           onClick={() => state.refetch()}
         >

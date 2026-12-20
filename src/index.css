@@ -5,9 +5,8 @@
 :root {
   --font-custom: "Inter", system-ui, -apple-system, sans-serif;
   --font-mono:
-    "JetBrains Mono", "Fira Code", "Cascadia Mono", "Noto Sans Mono",
-    "DejaVu Sans Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
-    monospace;
+    "JetBrains Mono", "Fira Code", "Cascadia Mono", "Noto Sans Mono", "DejaVu Sans Mono",
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --bg-color: #11131a;
   --surface-color: #191c26;
   --surface-subtle-color: #141720;

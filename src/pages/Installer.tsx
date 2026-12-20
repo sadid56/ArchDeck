@@ -15,7 +15,7 @@ export function Installer({ review }: { review: Review }) {
         title: "Install this file?",
         package: { id },
         warning:
-          "Only install trusted files. AppImages replace files with the same name in ~/Applications.",
+          "Only install trusted files. Only managed AppImages can be replaced. Archives have a 4 GiB extraction limit.",
       });
     },
     [review],
@@ -40,9 +40,7 @@ export function Installer({ review }: { review: Review }) {
     >
       <FileUp size={36} className="text-accent" />
       <h2 className="text-base font-semibold">Drop a local package here</h2>
-      <p className="text-text-secondary">
-        Pacman package · AppImage · tar archive
-      </p>
+      <p className="text-text-secondary">Pacman package · AppImage · tar archive</p>
       <Button
         onClick={async () => {
           const file = await open({ multiple: false, directory: false });

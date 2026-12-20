@@ -11,6 +11,8 @@ pub struct Package {
     pub repo: String,
     pub scope: String,
     pub installed: bool,
+    #[serde(skip_deserializing, skip_serializing_if = "Vec::is_empty")]
+    pub alternatives: Vec<Package>,
     pub installed_from: String,
 }
 
@@ -45,12 +47,15 @@ pub struct PageRequest {
     pub page: usize,
     pub page_size: usize,
     pub flatpak: bool,
+    pub preference: String,
+    pub separate_sources: bool,
     pub identify: bool,
 }
 
 #[derive(Serialize, Debug)]
 pub struct PageResponse {
     pub items: Vec<Package>,
+    pub warnings: Vec<String>,
     pub total: usize,
     pub page: usize,
     pub total_pages: usize,

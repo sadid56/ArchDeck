@@ -26,9 +26,7 @@ export const StatCard: React.FC<StatCardProps> = ({
       as={onClick ? "button" : "div"}
       padding="sm"
       onClick={onClick}
-      className={`${
-        active ? "border-accent/50 bg-accent-soft/30" : ""
-      } ${className}`}
+      className={`${active ? "border-accent/50 bg-accent-soft/30" : ""} ${className}`}
     >
       <div className="flex justify-between items-center text-text-secondary gap-1">
         <span className="truncate">{label}</span>

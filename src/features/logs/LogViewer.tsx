@@ -35,8 +35,7 @@ export function LogViewer({
         <span>{label}</span>
         <div className="flex items-center gap-3">
           <span className="tabular-nums">
-            {lines.length.toLocaleString()}{" "}
-            {lines.length === 1 ? "line" : "lines"}
+            {lines.length.toLocaleString()} {lines.length === 1 ? "line" : "lines"}
           </span>
           <Button
             size="xs"
@@ -48,18 +47,13 @@ export function LogViewer({
           </Button>
         </div>
       </div>
-      <div className="max-h-[65vh] overflow-auto bg-[#0c0e14] p-3 font-mono text-xs leading-5">
+      <div className="max-h-[65vh] overflow-auto bg-background p-3 font-mono text-xs leading-5">
         {lines.map((line, i) => (
-          <div
-            key={i}
-            className="flex gap-3 px-2 py-0.5 rounded hover:bg-white/5"
-          >
+          <div key={i} className="flex gap-3 px-2 py-0.5 rounded hover:bg-white/5">
             <span className="w-8 shrink-0 text-right text-text-muted/50 select-none tabular-nums">
               {i + 1}
             </span>
-            <span
-              className={`whitespace-pre-wrap break-all select-text ${lineTone(line)}`}
-            >
+            <span className={`whitespace-pre-wrap break-all select-text ${lineTone(line)}`}>
               {line}
             </span>
           </div>

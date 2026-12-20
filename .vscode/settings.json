@@ -1,10 +1,23 @@
 {
   "cSpell.words": [
     "archdeck",
+    "checkupdates",
     "clippy",
+    "filesize",
+    "Firewalld",
+    "fwupdmgr",
+    "mirrorlist",
+    "nftables",
     "Pacman",
+    "Pacnew",
+    "pacsave",
+    "Pkgbuild",
+    "pkgdir",
+    "Prefs",
+    "RLIMIT",
     "Sadid",
     "serde",
+    "setrlimit",
     "tauri",
     "unlisten"
   ]

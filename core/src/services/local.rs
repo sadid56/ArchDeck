@@ -104,6 +104,29 @@ fn write_launcher(dest: &Path, name: &str, exe: &Path, icon: &str) -> Result<()>
     tmp.persist(dest)?;
     Ok(())
 }
+fn image_record(id: &str) -> Result<PathBuf> {
+    Ok(dirs::data_local_dir()
+        .context("Missing data directory")?
+        .join("archdeck/images")
+        .join(id))
+}
+fn identity(path: &Path) -> Result<String> {
+    use std::os::unix::fs::MetadataExt;
+    let m = path.symlink_metadata()?;
+    ensure!(m.is_file(), "Expected regular AppImage");
+    Ok(format!(
+        "{}:{}:{}:{}:{}",
+        m.dev(),
+        m.ino(),
+        m.size(),
+        m.mtime(),
+        m.mtime_nsec()
+    ))
+}
+fn managed(path: &Path) -> Result<bool> {
+    let record = image_record(filename(path)?)?;
+    Ok(fs::read_to_string(record).ok().as_ref() == Some(&identity(path)?))
+}
 pub fn installed() -> Result<Vec<Package>> {
     let mut rows = vec![];
     for dir in [apps()?, root()?] {
@@ -115,7 +138,11 @@ pub fn installed() -> Result<Vec<Package>> {
             let path = file.path();
             let Ok(id) = filename(&path) else { continue };
             let mut p = if dir == apps()? && file.file_type()?.is_file() && image(id) {
-                Package::new("AppImage", id, "")
+                let mut image = Package::new("AppImage", id, "");
+                if !managed(&path)? {
+                    image.scope = "External".into();
+                }
+                image
             } else if dir == root()?
                 && file.file_type()?.is_dir()
                 && !id.starts_with('.')
@@ -143,7 +170,13 @@ pub fn remove(p: &Package) -> Result<String> {
     );
     let id = Path::new(&p.id);
     let desktop = if p.source == "AppImage" {
-        fs::remove_file(apps()?.join(id))?;
+        let path = apps()?.join(id);
+        ensure!(
+            managed(&path)?,
+            "Refusing to remove an external or replaced AppImage"
+        );
+        fs::remove_file(path)?;
+        fs::remove_file(image_record(&p.id)?)?;
         if let (Some(data), Some(stem)) =
             (dirs::data_dir(), id.file_stem().and_then(|s| s.to_str()))
         {
@@ -189,6 +222,9 @@ fn entry_point(dir: &Path) -> Option<PathBuf> {
                 }
             }
         }
+        if entry.file_name().to_string_lossy().starts_with("._") {
+            continue;
+        }
         if entry.file_type().is_file() && entry.metadata().ok()?.permissions().mode() & 0o111 != 0 {
             executables.push(entry.into_path())
         }
@@ -215,6 +251,13 @@ pub fn install(path: &Path) -> Result<String> {
         let folder = apps()?;
         fs::create_dir_all(&folder)?;
         let dest = folder.join(name);
+        let existing = dest.symlink_metadata().is_ok();
+        ensure!(
+            !existing || managed(&dest)?,
+            "An unmanaged file already exists. Choose another filename."
+        );
+        #[cfg(target_os = "linux")]
+        super::safety::space(&folder, path.metadata()?.len().saturating_add(512 << 20))?;
         let stem = path
             .file_stem()
             .and_then(|s| s.to_str())
@@ -223,7 +266,17 @@ pub fn install(path: &Path) -> Result<String> {
         std::io::copy(&mut fs::File::open(path)?, &mut tmp)?;
         tmp.as_file()
             .set_permissions(fs::Permissions::from_mode(0o755))?;
-        tmp.persist(&dest)?;
+        let marker = image_record(name)?;
+        fs::create_dir_all(marker.parent().context("Missing record directory")?)?;
+        if existing {
+            ensure!(managed(&dest)?, "AppImage changed");
+            tmp.persist(&dest)?;
+        } else {
+            tmp.persist_noclobber(&dest)?;
+        }
+        let mut meta = NamedTempFile::new_in(marker.parent().context("Missing record directory")?)?;
+        write!(meta, "{}", identity(&dest)?)?;
+        meta.persist(marker)?;
         let icon = extract_icon(&dest, stem).unwrap_or_else(|_| "application-x-executable".into());
         write_launcher(&launcher("appimage", stem)?, stem, &dest, &icon)
             .context("Installed AppImage but could not create launcher")?;
@@ -243,13 +296,11 @@ pub fn install(path: &Path) -> Result<String> {
     let files = stage.path().join("files");
     fs::create_dir(&files)?;
     run(
-        "bsdtar",
+        "python3",
         &[
-            "--no-same-owner",
-            "--no-same-permissions",
-            "-xf",
+            "-ISc",
+            include_str!("helpers/extract.py"),
             text(path)?,
-            "-C",
             text(&files)?,
         ],
     )?;
@@ -327,6 +378,13 @@ mod isolated_tests {
         assert!(remove(&Package::new("AppImage", "../My Editor.AppImage", "")).is_err());
         remove(&installed()?[0])?;
         assert!(!link.exists() && !dest.exists() && src.is_file());
+        fs::write(&dest, "external")?;
+        let external = installed()?.remove(0);
+        assert_eq!(external.scope, "External");
+        assert!(remove(&external).is_err());
+        assert!(install(&src).is_err());
+        assert_eq!(fs::read(&dest)?, b"external");
+        fs::remove_file(&dest)?;
         if Path::new("/usr/bin/bsdtar").exists() && Path::new("/usr/bin/timeout").exists() {
             let archive = home()?.join("Demo.tar.gz");
             fs::set_permissions(&src, fs::Permissions::from_mode(0o755))?;

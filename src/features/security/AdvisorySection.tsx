@@ -32,24 +32,15 @@ export function AdvisorySection({
             Check installed packages against Arch Security Advisories.
           </p>
         </div>
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={!installed || isFetching}
-          onClick={onScan}
-        >
-          {isFetching
-            ? "Scanning…"
-            : advisories !== undefined
-              ? "Rescan"
-              : "Scan advisories"}
+        <Button size="sm" variant="secondary" disabled={!installed || isFetching} onClick={onScan}>
+          {isFetching ? "Scanning…" : advisories !== undefined ? "Rescan" : "Scan advisories"}
         </Button>
       </div>
 
       {!installed && (
         <p className="text-[11px] text-text-muted">
-          Install <code className="font-mono">arch-audit</code> from Pacman to
-          enable vulnerability scanning.
+          Install <code className="font-mono">arch-audit</code> from Pacman to enable vulnerability
+          scanning.
         </p>
       )}
 
@@ -93,18 +84,14 @@ export function AdvisorySection({
                     {item.severity} risk
                   </span>
                 </div>
-                <p className="text-xs text-text-secondary leading-relaxed">
-                  {item.raw}
-                </p>
+                <p className="text-xs text-text-secondary leading-relaxed">{item.raw}</p>
                 {item.cves.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 pt-0.5">
                     {item.cves.map((cve) => (
                       <button
                         key={cve}
                         type="button"
-                        onClick={() =>
-                          openUrl(`https://security.archlinux.org/${cve}`)
-                        }
+                        onClick={() => openUrl(`https://security.archlinux.org/${cve}`)}
                         className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono bg-surface border border-surface-border text-accent hover:border-accent/40 cursor-pointer"
                       >
                         {cve}

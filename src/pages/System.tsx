@@ -1,8 +1,7 @@
 import { useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { invoke } from "@tauri-apps/api/core";
 import { useNavigate } from "react-router-dom";
 import { Activity, Database, HardDrive, Package } from "lucide-react";
+import { inventoryReady, useIntegrations, useOverviewStats, usePackages } from "@/api";
 import { Status } from "@/components/Status";
 import { StatCard } from "@/components/ui/StatCard";
 import {
@@ -10,9 +9,7 @@ import {
   QuickActionsCard,
   ResourcesCard,
   SourcesCard,
-  type OverviewStats,
 } from "@/features/system/OverviewCards";
-import { usePackages } from "@/hooks/usePackages";
 import type { Settings } from "@/types";
 
 export function Overview({ settings }: { settings: Settings }) {
@@ -21,22 +18,13 @@ export function Overview({ settings }: { settings: Settings }) {
 
   useEffect(() => {
     if (packages.data) {
-      void invoke("inventory_ready", { count: packages.data.length });
+      void inventoryReady(packages.data.length);
     }
   }, [packages.data]);
 
-  const stats = useQuery({
-    queryKey: ["overview-stats"],
-    queryFn: () => invoke<OverviewStats>("overview_stats"),
-  });
+  const stats = useOverviewStats();
 
-  const integrations = useQuery({
-    queryKey: ["integrations"],
-    queryFn: () =>
-      invoke<{ aur: boolean; flatpak: boolean; chaotic_aur: boolean }>(
-        "integrations",
-      ),
-  });
+  const integrations = useIntegrations();
 
   const metrics = [
     {
@@ -72,20 +60,19 @@ export function Overview({ settings }: { settings: Settings }) {
           <StatCard
             key={label}
             label={label}
-            value={value}
+            value={value ?? "—"}
             icon={icon}
             onClick={() => navigate(path)}
           />
         ))}
       </div>
 
-      {packages.error && (
-        <Status state={{ error: packages.error, isFetching: false }} />
-      )}
+      {packages.error && <Status state={{ error: packages.error, isFetching: false }} />}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <ResourcesCard stats={stats.data} />
         <SourcesCard
+          pacman={integrations.data?.pacman}
           aur={!!integrations.data?.aur}
           chaoticAur={!!integrations.data?.chaotic_aur}
           flatpak={!!(settings.flatpak && integrations.data?.flatpak)}

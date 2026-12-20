@@ -8,10 +8,12 @@ use walkdir::WalkDir;
 #[derive(Serialize)]
 pub struct MaintenanceStats {
     pub cache_size: String,
-    pub orphans_count: usize,
+    pub orphans_count: Option<usize>,
     pub journal_size: String,
+    pub standard_mirrors: bool,
     pub mirror_age_days: Option<u64>,
-    pub db_locked: bool,
+    pub db_locked: Option<bool>,
+    pub db_lock: Option<super::safety::LockReview>,
 }
 
 #[derive(Serialize)]
@@ -98,54 +100,116 @@ pub fn mirrors() -> Result<Vec<MirrorEntry>> {
                 })
             })
             .collect();
-        handles
-            .into_iter()
-            .filter_map(|h| h.join().ok())
-            .collect()
+        handles.into_iter().filter_map(|h| h.join().ok()).collect()
     });
     Ok(entries)
 }
 
-pub fn maintenance_stats() -> MaintenanceStats {
-    let cache_size = run("pacman-conf", &["CacheDir"])
-        .ok()
-        .and_then(|c| c.lines().next().map(String::from))
-        .and_then(|dir| run("du", &["-sh", "--", &dir]).ok())
-        .and_then(|s| s.split_whitespace().next().map(String::from))
-        .unwrap_or_else(|| "—".into());
-    let orphans_count = orphans().map(|o| o.len()).unwrap_or(0);
-    let journal_size = run("journalctl", &["--disk-usage"])
-        .ok()
-        .and_then(|raw| {
-            raw.split_whitespace()
-                .find(|w| w.ends_with('B') || w.ends_with('K') || w.ends_with('M') || w.ends_with('G') || w.ends_with('T'))
-                .map(|s| s.trim_end_matches('.').to_string())
-        })
-        .unwrap_or_else(|| "—".into());
-    let mirror_age_days = std::fs::metadata("/etc/pacman.d/mirrorlist")
-        .ok()
-        .and_then(|m| m.modified().ok())
-        .and_then(|t| t.elapsed().ok())
-        .map(|d| d.as_secs() / 86400);
-    let db_locked = run("pacman-conf", &["DBPath"])
-        .ok()
-        .map(|p| Path::new(p.trim()).join("db.lck").exists())
-        .unwrap_or(false);
+pub fn cache_bytes() -> Option<u64> {
+    let dirs = run("pacman-conf", &["CacheDir"]).ok()?;
+    let mut args = vec!["-sb", "--"];
+    args.extend(dirs.lines().filter(|s| Path::new(s).is_absolute()));
+    if args.len() <= 2 {
+        return None;
+    }
+    run("du", &args).ok()?.lines().try_fold(0u64, |n, line| {
+        n.checked_add(line.split_whitespace().next()?.parse().ok()?)
+    })
+}
 
+fn mirror_includes(conf: &str) -> Vec<&Path> {
+    let mut official = false;
+    let mut paths = Vec::new();
+    for raw in conf.lines() {
+        let line = raw.split('#').next().unwrap_or("").trim();
+        if line.starts_with('[') {
+            official = matches!(
+                line,
+                "[core]"
+                    | "[extra]"
+                    | "[multilib]"
+                    | "[core-testing]"
+                    | "[extra-testing]"
+                    | "[multilib-testing]"
+            );
+        } else if official {
+            if let Some((key, value)) = line.split_once('=') {
+                let path = Path::new(value.trim());
+                if key.trim() == "Include" && path.is_absolute() && !paths.contains(&path) {
+                    paths.push(path);
+                }
+            }
+        }
+    }
+    paths
+}
+pub fn mirror_status() -> (bool, Option<u64>) {
+    let conf = std::fs::read_to_string("/etc/pacman.conf").unwrap_or_default();
+    let paths = mirror_includes(&conf);
+    let standard = paths.as_slice() == [Path::new("/etc/pacman.d/mirrorlist")];
+    let age = paths
+        .into_iter()
+        .filter_map(|p| std::fs::metadata(p).ok()?.modified().ok()?.elapsed().ok())
+        .max()
+        .map(|d| d.as_secs() / 86400);
+    (standard, age)
+}
+pub fn journal_bytes() -> Option<u64> {
+    parse_journal(&run("journalctl", &["--disk-usage"]).ok()?)
+}
+fn parse_journal(raw: &str) -> Option<u64> {
+    raw.split_whitespace().find_map(|part| {
+        let val = part.trim_end_matches('.');
+        let (number, unit) = val.split_at(val.find(|c: char| !c.is_ascii_digit() && c != '.')?);
+        let power = match unit {
+            "B" => 0,
+            "K" | "KiB" => 1,
+            "M" | "MiB" => 2,
+            "G" | "GiB" => 3,
+            "T" | "TiB" => 4,
+            _ => return None,
+        };
+        Some((number.parse::<f64>().ok()? * 1024f64.powi(power)) as u64)
+    })
+}
+#[test]
+fn runtime_paths_and_journal() {
+    assert_eq!(mirror_includes("[core]\nInclude = /custom/main\n[extra]\nInclude=/custom/main\n[chaotic-aur]\nInclude=/other"),[Path::new("/custom/main")]);
+    assert_eq!(
+        parse_journal("Archived and active journals take up 1.5G in the file system."),
+        Some(1536 << 20)
+    );
+    assert_eq!(parse_journal("Unavailable"), None);
+}
+
+pub fn maintenance_stats() -> MaintenanceStats {
+    let cache_size = cache_bytes()
+        .map(|b| format!("{:.1} MiB", b as f64 / 1048576.0))
+        .unwrap_or_else(|| "—".into());
+    let orphans_count = orphans().ok().map(|o| o.len());
+    let journal_size = journal_bytes()
+        .map(|b| format!("{:.1} MiB", b as f64 / 1048576.0))
+        .unwrap_or_else(|| "—".into());
+    let (standard_mirrors, mirror_age_days) = mirror_status();
+    let review = super::safety::lock_review();
+    let db_locked = review.as_ref().ok().map(Option::is_some);
+    let db_lock = review.ok().flatten();
     MaintenanceStats {
         cache_size,
         orphans_count,
         journal_size,
+        standard_mirrors,
         mirror_age_days,
         db_locked,
+        db_lock,
     }
 }
 
 #[derive(Serialize)]
 pub struct OverviewStats {
     pub cache_size: String,
-    pub orphans_count: usize,
-    pub failed_units: usize,
+    pub orphans_count: Option<usize>,
+    pub failed_units: Option<usize>,
     pub kernel: String,
     pub uptime: String,
     pub mem_pct: u64,
@@ -224,13 +288,10 @@ fn disk_usage() -> (u64, String) {
 }
 
 pub fn overview_stats() -> OverviewStats {
-    let cache_size = run("pacman-conf", &["CacheDir"])
-        .ok()
-        .and_then(|c| c.lines().next().map(String::from))
-        .and_then(|dir| run("du", &["-sh", "--", &dir]).ok())
-        .and_then(|s| s.split_whitespace().next().map(String::from))
+    let cache_size = cache_bytes()
+        .map(|b| format!("{:.1} MiB", b as f64 / 1048576.0))
         .unwrap_or_else(|| "—".into());
-    let orphans_count = orphans().map(|o| o.len()).unwrap_or(0);
+    let orphans_count = orphans().ok().map(|o| o.len());
     let failed_units = run(
         "systemctl",
         &[
@@ -243,8 +304,8 @@ pub fn overview_stats() -> OverviewStats {
             "--full",
         ],
     )
-    .map(|raw| raw.lines().filter(|s| !s.trim().is_empty()).count())
-    .unwrap_or(0);
+    .ok()
+    .map(|raw| raw.lines().filter(|s| !s.trim().is_empty()).count());
     let kernel = std::fs::read_to_string("/proc/sys/kernel/osrelease")
         .map(|s| s.trim().to_string())
         .unwrap_or_else(|_| "—".into());
@@ -409,16 +470,75 @@ pub struct ConfigStatus {
 }
 
 pub fn valid_config_merge(path: &str) -> Result<String> {
-    validate(path)?;
-    ensure!(
-        path.starts_with("/etc/") && (path.ends_with(".pacnew") || path.ends_with(".pacsave")),
-        "Select a valid .pacnew or .pacsave file under /etc"
-    );
-    let base = path
+    checked_config(Path::new("/etc"), Path::new(path))
+}
+
+fn checked_config(root: &Path, pending: &Path) -> Result<String> {
+    let relative = pending
+        .strip_prefix(root)
+        .context("Expected a configuration under /etc")?;
+    let name = relative.to_str().context("Invalid configuration path")?;
+    validate(name)?;
+    let base = name
         .strip_suffix(".pacnew")
-        .or_else(|| path.strip_suffix(".pacsave"))
+        .or_else(|| name.strip_suffix(".pacsave"))
         .context("Invalid configuration file")?;
-    Ok(base.to_string())
+    validate(base)?;
+    let target = root.join(base);
+    ensure!(
+        pending.is_file() && pending.canonicalize()? == pending,
+        "Expected a regular configuration file without symlinks"
+    );
+    match target.symlink_metadata() {
+        Ok(meta) => ensure!(
+            meta.is_file(),
+            "Active configuration must be a regular file"
+        ),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+        Err(e) => return Err(e.into()),
+    }
+    #[cfg(target_os = "linux")]
+    if root == Path::new("/etc") {
+        use std::os::unix::fs::MetadataExt;
+        for entry in pending.ancestors() {
+            let meta = entry.symlink_metadata()?;
+            ensure!(
+                meta.uid() == 0 && meta.mode() & 0o022 == 0,
+                "Untrusted configuration path"
+            );
+        }
+    }
+    Ok(target.to_string_lossy().into_owned())
+}
+
+#[test]
+fn config_paths_are_scoped() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    for ext in ["pacnew", "pacsave"] {
+        let pending = root.join(format!("example.{ext}"));
+        std::fs::write(&pending, "new").unwrap();
+        assert_eq!(
+            checked_config(&root, &pending).unwrap(),
+            root.join("example").to_str().unwrap()
+        );
+    }
+    for bad in [
+        "../escape.pacnew",
+        "example",
+        "..pacnew",
+        "missing.pacsave",
+        "/tmp/outside.pacnew",
+    ] {
+        assert!(checked_config(&root, &root.join(bad)).is_err());
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(root.join("example.pacnew"), root.join("example")).unwrap();
+        assert!(checked_config(&root, &root.join("example.pacnew")).is_err());
+        std::os::unix::fs::symlink(root.join("example.pacnew"), root.join("link.pacnew")).unwrap();
+        assert!(checked_config(&root, &root.join("link.pacnew")).is_err());
+    }
 }
 
 pub fn config_diff(path: &str) -> Result<String> {
@@ -473,8 +593,8 @@ struct Channel {
 }
 #[derive(Deserialize, Serialize)]
 pub struct News {
-    title: String,
-    link: String,
+    pub title: String,
+    pub link: String,
 }
 pub fn news() -> Result<Vec<News>> {
     let feed = run(
@@ -515,30 +635,38 @@ pub struct SecurityStatus {
     pub arch_audit_installed: bool,
 }
 
+fn firewall_state(name: &str, raw: &str) -> FirewallService {
+    let field = |key: &str| {
+        raw.lines()
+            .find_map(|l| l.strip_prefix(key))
+            .unwrap_or("unknown")
+            .trim()
+            .to_string()
+    };
+    FirewallService {
+        name: name.into(),
+        active: field("ActiveState="),
+        load: field("LoadState="),
+    }
+}
+#[test]
+fn firewall_properties_are_named() {
+    let state = firewall_state("ufw", "LoadState=loaded\nActiveState=failed");
+    assert_eq!(state.active, "failed");
+    assert_eq!(state.load, "loaded");
+    assert_eq!(firewall_state("ufw", "").active, "unknown");
+}
 pub fn security_status() -> SecurityStatus {
     use std::os::unix::fs::MetadataExt;
-    let ufw_enabled = std::fs::read_to_string("/etc/ufw/ufw.conf")
-        .map(|raw| raw.lines().any(|l| l.trim() == "ENABLED=yes"))
-        .unwrap_or(false);
     let firewalls = ["ufw", "firewalld", "nftables"]
-        .iter()
+        .into_iter()
         .map(|service| {
             let out = run(
                 "systemctl",
-                &["show", service, "--property=ActiveState,LoadState", "--value"],
+                &["show", service, "--property=ActiveState,LoadState"],
             )
             .unwrap_or_default();
-            let mut lines = out.lines();
-            let mut active = lines.next().unwrap_or("unknown").trim().to_string();
-            let load = lines.next().unwrap_or("unknown").trim().to_string();
-            if *service == "ufw" && active != "active" && ufw_enabled {
-                active = "active".into();
-            }
-            FirewallService {
-                name: (*service).into(),
-                active,
-                load,
-            }
+            firewall_state(service, &out)
         })
         .collect();
 
@@ -665,6 +793,30 @@ pub fn valid_ufw_rule(action: &str, spec: &str) -> Result<()> {
     Ok(())
 }
 
+pub fn valid_firewalld_port(spec: &str) -> Result<()> {
+    let (port_part, proto) = spec
+        .split_once('/')
+        .context("Use format port/tcp or port/udp")?;
+    ensure!(matches!(proto, "tcp" | "udp"), "Unsupported protocol");
+    let parse_port = |s: &str| -> Result<u16> {
+        ensure!(
+            !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()),
+            "Enter a valid port number"
+        );
+        let p: u16 = s.parse().context("Port out of range")?;
+        ensure!(p >= 1, "Port must be at least 1");
+        Ok(p)
+    };
+    if let Some((start, end)) = port_part.split_once('-') {
+        let a = parse_port(start)?;
+        let b = parse_port(end)?;
+        ensure!(a < b, "Invalid port range");
+    } else {
+        parse_port(port_part)?;
+    }
+    Ok(())
+}
+
 pub fn firewall_details(name: &str) -> Result<FirewallDetails> {
     match name {
         "ufw" => {
@@ -673,8 +825,12 @@ pub fn firewall_details(name: &str) -> Result<FirewallDetails> {
                 ("/etc/ufw/user.rules", false),
                 ("/etc/ufw/user6.rules", true),
             ] {
-                if let Ok(raw) = std::fs::read_to_string(path) {
-                    rules.extend(parse_ufw_rules(&raw, v6));
+                match std::fs::read_to_string(path) {
+                    Ok(raw) => rules.extend(parse_ufw_rules(&raw, v6)),
+                    Err(e) if v6 && e.kind() == std::io::ErrorKind::NotFound => (),
+                    Err(e) => {
+                        bail!("Cannot read {path}: {e}. Use Live status for privileged inspection.")
+                    }
                 }
             }
             Ok(FirewallDetails {
@@ -724,6 +880,192 @@ pub fn security() -> String {
         .join("\n")
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DependencyStatus {
+    pub id: &'static str,
+    pub package: &'static str,
+    pub binary: &'static str,
+    pub feature: &'static str,
+    pub required: bool,
+    pub installed: bool,
+    pub source: &'static str,
+    pub alternative_of: Option<&'static str>,
+}
+
+struct DependencySpec {
+    id: &'static str,
+    package: &'static str,
+    binary: &'static str,
+    feature: &'static str,
+    required: bool,
+    source: &'static str,
+    alternative_of: Option<&'static str>,
+}
+
+const DEPENDENCY_SPECS: &[DependencySpec] = &[
+    DependencySpec {
+        id: "pacman",
+        package: "pacman",
+        binary: "/usr/bin/pacman",
+        feature: "Core package management",
+        required: true,
+        source: "Native",
+        alternative_of: None,
+    },
+    DependencySpec {
+        id: "pacman-contrib",
+        package: "pacman-contrib",
+        binary: "/usr/bin/paccache",
+        feature: "Package cache cleanup & update checks",
+        required: true,
+        source: "Native",
+        alternative_of: None,
+    },
+    DependencySpec {
+        id: "libnotify",
+        package: "libnotify",
+        binary: "/usr/bin/notify-send",
+        feature: "Desktop notifications",
+        required: true,
+        source: "Native",
+        alternative_of: None,
+    },
+    DependencySpec {
+        id: "libarchive",
+        package: "libarchive",
+        binary: "/usr/bin/bsdtar",
+        feature: "Local archive inspection & install",
+        required: true,
+        source: "Native",
+        alternative_of: None,
+    },
+    DependencySpec {
+        id: "yay",
+        package: "yay",
+        binary: "/usr/bin/yay",
+        feature: "AUR search, install & updates",
+        required: false,
+        source: "AUR",
+        alternative_of: Some("aur-helper"),
+    },
+    DependencySpec {
+        id: "paru",
+        package: "paru",
+        binary: "/usr/bin/paru",
+        feature: "AUR search, install & updates",
+        required: false,
+        source: "AUR",
+        alternative_of: Some("aur-helper"),
+    },
+    DependencySpec {
+        id: "flatpak",
+        package: "flatpak",
+        binary: "/usr/bin/flatpak",
+        feature: "Flatpak applications",
+        required: false,
+        source: "Native",
+        alternative_of: None,
+    },
+    DependencySpec {
+        id: "arch-audit",
+        package: "arch-audit",
+        binary: "/usr/bin/arch-audit",
+        feature: "Vulnerability reports",
+        required: false,
+        source: "Native",
+        alternative_of: None,
+    },
+    DependencySpec {
+        id: "ufw",
+        package: "ufw",
+        binary: "/usr/bin/ufw",
+        feature: "UFW firewall management",
+        required: false,
+        source: "Native",
+        alternative_of: Some("firewall"),
+    },
+    DependencySpec {
+        id: "firewalld",
+        package: "firewalld",
+        binary: "/usr/bin/firewall-cmd",
+        feature: "firewalld status & port management",
+        required: false,
+        source: "Native",
+        alternative_of: Some("firewall"),
+    },
+    DependencySpec {
+        id: "reflector",
+        package: "reflector",
+        binary: "/usr/bin/reflector",
+        feature: "Mirror ranking",
+        required: false,
+        source: "Native",
+        alternative_of: None,
+    },
+    DependencySpec {
+        id: "fwupd",
+        package: "fwupd",
+        binary: "/usr/bin/fwupdmgr",
+        feature: "Firmware updates",
+        required: false,
+        source: "Native",
+        alternative_of: None,
+    },
+    DependencySpec {
+        id: "meld",
+        package: "meld",
+        binary: "/usr/bin/meld",
+        feature: "Visual pacnew/pacsave diff",
+        required: false,
+        source: "Native",
+        alternative_of: None,
+    },
+    DependencySpec {
+        id: "squashfs-tools",
+        package: "squashfs-tools",
+        binary: "/usr/bin/sqfscat",
+        feature: "AppImage icon extraction",
+        required: false,
+        source: "Native",
+        alternative_of: None,
+    },
+    DependencySpec {
+        id: "dkms",
+        package: "dkms",
+        binary: "/usr/bin/dkms",
+        feature: "Kernel module diagnostics",
+        required: false,
+        source: "Native",
+        alternative_of: None,
+    },
+    DependencySpec {
+        id: "rebuild-detector",
+        package: "rebuild-detector",
+        binary: "/usr/bin/checkrebuild",
+        feature: "Rebuild-needed package detection",
+        required: false,
+        source: "Native",
+        alternative_of: None,
+    },
+];
+
+pub fn dependencies() -> Vec<DependencyStatus> {
+    DEPENDENCY_SPECS
+        .iter()
+        .map(|spec| DependencyStatus {
+            id: spec.id,
+            package: spec.package,
+            binary: spec.binary,
+            feature: spec.feature,
+            required: spec.required,
+            installed: Path::new(spec.binary).is_file(),
+            source: spec.source,
+            alternative_of: spec.alternative_of,
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -749,5 +1091,36 @@ mod tests {
         ] {
             assert!(valid_service(name).is_err());
         }
+    }
+
+    #[test]
+    fn validates_firewalld_ports() {
+        assert!(valid_firewalld_port("443/tcp").is_ok());
+        assert!(valid_firewalld_port("8000-8010/udp").is_ok());
+        for bad in [
+            "0/tcp",
+            "8080/icmp",
+            "8010-8000/tcp",
+            "80/tcp;sh",
+            "80",
+            "-p/tcp",
+        ] {
+            assert!(valid_firewalld_port(bad).is_err(), "expected err for {bad}");
+        }
+    }
+
+    #[test]
+    fn dependencies_list_is_unique_and_complete() {
+        let deps = dependencies();
+        let mut seen = std::collections::HashSet::new();
+        for dep in &deps {
+            assert!(seen.insert(dep.id), "duplicate dependency id: {}", dep.id);
+            assert!(dep.binary.starts_with("/usr/bin/"));
+        }
+        assert!(seen.contains("pacman"));
+        assert!(seen.contains("ufw"));
+        assert!(seen.contains("firewalld"));
+        assert!(seen.contains("yay"));
+        assert!(seen.contains("paru"));
     }
 }

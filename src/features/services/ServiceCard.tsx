@@ -1,18 +1,8 @@
 import { AlertTriangle, CheckCircle2, Cog } from "lucide-react";
 import { Card } from "@/components/ui/Card";
-import {
-  formatUnitName,
-  unitBadgeClass,
-  type ServiceUnit,
-} from "@/features/services/types";
+import { formatUnitName, unitBadgeClass, type ServiceUnit } from "@/features/services/types";
 
-export function ServiceCard({
-  unit,
-  onSelect,
-}: {
-  unit: ServiceUnit;
-  onSelect: () => void;
-}) {
+export function ServiceCard({ unit, onSelect }: { unit: ServiceUnit; onSelect: () => void }) {
   const isFailed = unit.active === "failed" || unit.sub === "failed";
   const isRunning = unit.active === "active" && unit.sub === "running";
   const { base, hasSuffix } = formatUnitName(unit.name);
@@ -39,9 +29,7 @@ export function ServiceCard({
           <div className="flex items-center justify-between gap-2">
             <span className="font-semibold text-sm text-text-primary truncate">
               {base}
-              {hasSuffix && (
-                <span className="font-normal text-text-muted">.service</span>
-              )}
+              {hasSuffix && <span className="font-normal text-text-muted">.service</span>}
             </span>
             <span
               className={`shrink-0 px-2 py-0.5 rounded-md text-[10px] font-medium border ${unitBadgeClass(isFailed, isRunning)}`}
@@ -50,8 +38,7 @@ export function ServiceCard({
             </span>
           </div>
           <div className="text-[11px] text-text-muted truncate mt-0.5">
-            {[unit.description, unit.enabled].filter(Boolean).join(" · ") ||
-              unit.load}
+            {[unit.description, unit.enabled].filter(Boolean).join(" · ") || unit.load}
           </div>
         </div>
       </div>

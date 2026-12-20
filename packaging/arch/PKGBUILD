@@ -1,17 +1,16 @@
 # Maintainer: Sadid <sadidhasanx@gmail.com>
 pkgname=archdeck
-pkgver=2.0.0
+pkgver=2.0.2
 pkgrel=1
 pkgdesc="Arch Linux package and application manager built with Rust and Tauri"
 arch=('x86_64' 'aarch64')
 url="https://github.com/sadid56/ArchDeck"
 license=('MIT')
 options=('!debug')
-depends=('pacman' 'pacman-contrib' 'sudo' 'curl' 'libarchive' 'webkit2gtk-4.1'
+depends=('pacman' 'pacman-contrib' 'python>=3.14' 'util-linux' 'psmisc' 'sudo' 'curl' 'libarchive' 'webkit2gtk-4.1'
          'libappindicator-gtk3' 'librsvg' 'gtk3' 'systemd' 'xdg-utils' 'libnotify')
 makedepends=('git' 'rust' 'pkgconf' 'nodejs' 'pnpm')
 optdepends=(
-  'snapper: Root snapshot listing and creation'
   'dkms: Kernel module diagnostics'
   'rebuild-detector: Detect packages needing rebuilds'
   'yay: AUR updates and builds'
@@ -22,18 +21,18 @@ optdepends=(
   'arch-audit: Vulnerability reports'
   'reflector: Mirror ranking'
   'meld: Compare pacnew and pacsave files'
+  'ufw: Manage UFW firewall rules and status'
+  'firewalld: Manage firewalld status and permanent ports'
 )
 conflicts=('archdeck-git')
 replaces=('archdeck-git')
-source=("git+${url}.git")
-sha256sums=('SKIP')
-if [[ -n ${ARCHDECK_SOURCE_DIR:-} ]]; then
-  source=()
-  sha256sums=()
-fi
+# Build exactly the checkout containing this recipe or the CI-provided archive.
+source=()
+sha256sums=()
+_source_dir="${ARCHDECK_SOURCE_DIR:-$startdir/../..}"
 
 build() {
-  cd "${ARCHDECK_SOURCE_DIR:-$srcdir/ArchDeck}"
+  cd "$_source_dir"
   pnpm install --frozen-lockfile
   pnpm build
   export ARCHDECK_VERSION="$pkgver"
@@ -41,14 +40,15 @@ build() {
 }
 
 check() {
-  cd "${ARCHDECK_SOURCE_DIR:-$srcdir/ArchDeck}"
+  cd "$_source_dir"
   export ARCHDECK_VERSION="$pkgver"
+  python3 -B tests/safety_test.py
   cargo test --manifest-path core/Cargo.toml --release --locked
   core/target/release/archdeck --version | grep -Fx "archdeck $pkgver"
 }
 
 package() {
-  cd "${ARCHDECK_SOURCE_DIR:-$srcdir/ArchDeck}"
+  cd "$_source_dir"
   install -Dm755 core/target/release/archdeck "$pkgdir/usr/bin/archdeck"
   install -Dm644 packaging/arch/archdeck.desktop "$pkgdir/usr/share/applications/archdeck.desktop"
   install -Dm644 assets/icon/archdeck_icon.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/archdeck.svg"

@@ -27,9 +27,7 @@ const SidebarNavButton: React.FC<SidebarNavButtonProps> = ({
   >
     <IconComponent
       className={`w-4 h-4 shrink-0 transition-colors duration-100 ease-out ${
-        isActive
-          ? "text-accent"
-          : "text-text-muted group-hover:text-text-primary"
+        isActive ? "text-accent" : "text-text-muted group-hover:text-text-primary"
       }`}
     />
     <span className="truncate">{label}</span>
@@ -41,18 +39,14 @@ export const LeftSidebar: React.FC = () => {
   const location = useLocation();
   const currentPath = location.pathname;
 
-  const bottomSidebarItems = [
-    { label: "Settings", icon: Settings, path: "/settings" },
-  ];
+  const bottomSidebarItems = [{ label: "Settings", icon: Settings, path: "/settings" }];
 
   return (
     <aside className="w-60 border-r border-surface-border bg-surface-subtle flex flex-col justify-between p-3.5 shrink-0 select-none relative overflow-auto">
       <nav className="space-y-1">
         {sidebarItems.map((item) => {
           const isActive =
-            item.path === "/"
-              ? currentPath === "/"
-              : currentPath.startsWith(item.path);
+            item.path === "/" ? currentPath === "/" : currentPath.startsWith(item.path);
 
           return (
             <SidebarNavButton
@@ -83,9 +77,7 @@ export const LeftSidebar: React.FC = () => {
           <SidebarNavButton
             label="Feedback"
             icon={MessageSquare}
-            onClick={() =>
-              openUrl("https://github.com/sadid56/ArchDeck/issues")
-            }
+            onClick={() => openUrl("https://github.com/sadid56/ArchDeck/issues")}
           />
         </nav>
       </div>

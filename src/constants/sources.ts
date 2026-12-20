@@ -13,7 +13,6 @@ export const SOURCE_BADGE_STYLES: Record<string, string> = {
 
 export function sourceBadgeStyle(source: string): string {
   return (
-    SOURCE_BADGE_STYLES[source] ??
-    "bg-surface-subtle text-text-secondary border-surface-border"
+    SOURCE_BADGE_STYLES[source] ?? "bg-surface-subtle text-text-secondary border-surface-border"
   );
 }

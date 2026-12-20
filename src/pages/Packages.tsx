@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { invoke } from "@tauri-apps/api/core";
 import { Package as Box, ChevronDown, Search } from "lucide-react";
+import { useChaoticStatus, useIntegrations, usePackagesPage } from "@/api";
 import { Button } from "@/components/ui/Button";
 import { Dropdown, DropdownItem } from "@/components/ui/Dropdown";
 import { Card } from "@/components/ui/Card";
@@ -16,14 +15,6 @@ import type { Package, Settings, Review } from "@/types";
 
 export { PackageCard, PackageModal };
 
-interface PageResponse {
-  items: Package[];
-  total: number;
-  page: number;
-  page_size: number;
-  total_pages: number;
-}
-
 export function Packages({
   page,
   settings,
@@ -34,13 +25,7 @@ export function Packages({
   review: Review;
 }) {
   const explore = page === "explore";
-  const integrations = useQuery({
-    queryKey: ["integrations"],
-    queryFn: () =>
-      invoke<{ aur: boolean; flatpak: boolean; chaotic_aur: boolean }>(
-        "integrations",
-      ),
-  });
+  const integrations = useIntegrations();
 
   const sources = [
     "All",
@@ -66,43 +51,24 @@ export function Packages({
   }, [search]);
 
   const isChaotic = source === "Chaotic-AUR";
-  const chaotic = useQuery({
-    queryKey: ["chaotic-status"],
-    queryFn: () =>
-      invoke<{ enabled: boolean; keyring: boolean; mirrorlist: boolean }>(
-        "chaotic_status",
-      ),
-    enabled: isChaotic,
-  });
+  const chaotic = useChaoticStatus(isChaotic);
 
   const action = explore ? "explore" : "installed";
-  const pageQuery = useQuery({
-    queryKey: [
-      "packages-page",
+  const pageQuery = usePackagesPage(
+    {
       action,
       source,
-      settings.helper,
-      settings.flatpak,
-      settings.identify,
+      helper: settings.helper,
       query,
-      currentPage,
-    ],
-    queryFn: () =>
-      invoke<PageResponse>("list_page", {
-        request: {
-          action,
-          source,
-          helper: settings.helper,
-          query,
-          page: currentPage,
-          page_size: PAGE_SIZE,
-          flatpak: settings.flatpak,
-          identify: settings.identify,
-        },
-      }),
-    enabled: !isChaotic || !!chaotic.data?.enabled,
-    placeholderData: keepPreviousData,
-  });
+      page: currentPage,
+      page_size: PAGE_SIZE,
+      flatpak: settings.flatpak,
+      identify: settings.identify,
+      preference: settings.preference,
+      separate_sources: !settings.mergeSources,
+    },
+    !isChaotic || !!chaotic.data?.enabled,
+  );
 
   const data = pageQuery.data;
   const visibleRows = data?.items ?? [];
@@ -124,6 +90,11 @@ export function Packages({
 
   return (
     <>
+      {data?.warnings?.length ? (
+        <div role="alert" className="text-warning break-words">
+          Incomplete results · {data.warnings.join(" · ")}
+        </div>
+      ) : null}
       <div ref={topRef} className="flex items-center gap-2.5">
         <Input
           containerClassName="flex-1"
@@ -153,26 +124,22 @@ export function Packages({
               onClose={() => setMenuOpen(false)}
             >
               {sources.map((tab) => (
-                <DropdownItem
-                  key={tab}
-                  label={tab}
-                  onClick={() => changeSource(tab)}
-                />
+                <DropdownItem key={tab} label={tab} onClick={() => changeSource(tab)} />
               ))}
             </Dropdown>
           )}
         </div>
       </div>
 
-      {isChaotic && chaotic.data && !chaotic.data.enabled ? (
+      {isChaotic && chaotic.error ? (
+        <Status state={{ error: chaotic.error, isFetching: false }} />
+      ) : isChaotic && chaotic.data && !chaotic.data.enabled ? (
         <Card className="p-5 flex items-center justify-between gap-4">
           <div>
-            <h3 className="font-semibold text-sm text-text-primary">
-              Chaotic-AUR is not enabled
-            </h3>
+            <h3 className="font-semibold text-sm text-text-primary">Chaotic-AUR is not enabled</h3>
             <p className="text-xs text-text-muted mt-1">
-              Enable the Chaotic-AUR repository in Settings to browse and
-              install pre-built AUR packages directly with Pacman.
+              Enable the Chaotic-AUR repository in Settings to browse and install pre-built AUR
+              packages directly with Pacman.
             </p>
           </div>
           <Button
@@ -183,7 +150,7 @@ export function Packages({
                 action: "chaotic-enable",
                 title: "Enable Chaotic-AUR repository?",
                 warning:
-                  "Imports the Chaotic-AUR GPG key, installs chaotic-keyring and chaotic-mirrorlist, and adds [chaotic-aur] to /etc/pacman.conf.",
+                  "Imports the Chaotic-AUR GPG key, installs chaotic-keyring and chaotic-mirrorlist, and adds [chaotic-aur] to /etc/pacman.conf. Then runs a full system upgrade (pacman -Syu). Review the targets because repository packages can replace local builds.",
               })
             }
           >
@@ -207,9 +174,7 @@ export function Packages({
             <EmptyState
               icon={<Box size={22} />}
               title={
-                query
-                  ? `No ${source} packages matching "${query}"`
-                  : `No ${source} packages found`
+                query ? `No ${source} packages matching "${query}"` : `No ${source} packages found`
               }
               description={
                 query
@@ -246,17 +211,14 @@ export function Packages({
                 {visibleRows.map((pkg) => (
                   <PackageCard
                     key={`${pkg.source}:${pkg.repo}:${pkg.id}:${pkg.scope}`}
+                    showSources={settings.showSources}
                     pkg={pkg}
                     onSelect={() => setSelected(pkg)}
                   />
                 ))}
               </div>
 
-              <Pagination
-                current={safePage}
-                total={totalPages}
-                onChange={goToPage}
-              />
+              <Pagination current={safePage} total={totalPages} onChange={goToPage} />
             </>
           ) : null}
         </>
@@ -264,12 +226,8 @@ export function Packages({
 
       {selected && (
         <PackageModal
-          key={[
-            selected.source,
-            selected.repo,
-            selected.id,
-            selected.scope,
-          ].join(":")}
+          key={[selected.source, selected.repo, selected.id, selected.scope].join(":")}
+          explore={explore}
           pkg={selected}
           onClose={() => setSelected(null)}
           review={review}

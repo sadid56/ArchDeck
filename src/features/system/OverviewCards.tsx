@@ -1,6 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { useNews } from "@/api";
 import {
   ArrowDownToLine,
   ArrowUpRight,
@@ -18,8 +17,8 @@ import { sourceBadgeStyle } from "@/constants/sources";
 
 export interface OverviewStats {
   cache_size: string;
-  orphans_count: number;
-  failed_units: number;
+  orphans_count: number | null;
+  failed_units: number | null;
   kernel: string;
   uptime: string;
   mem_pct: number;
@@ -29,10 +28,7 @@ export interface OverviewStats {
 }
 
 export function NewsCard() {
-  const news = useQuery({
-    queryKey: ["news"],
-    queryFn: () => invoke<{ title: string; link: string }[]>("news"),
-  });
+  const news = useNews();
 
   return (
     <Card className="space-y-3">
@@ -68,17 +64,13 @@ export function ResourcesCard({ stats }: { stats?: OverviewStats }) {
           <Cpu size={15} className="text-text-muted" />
           System resources
         </h2>
-        <span className="text-[11px] text-text-muted">
-          Uptime {stats?.uptime ?? "—"}
-        </span>
+        <span className="text-[11px] text-text-muted">Uptime {stats?.uptime ?? "—"}</span>
       </div>
       <div className="space-y-3">
         <div className="space-y-1.5">
           <div className="flex justify-between text-xs">
             <span className="text-text-secondary">Memory</span>
-            <span className="text-text-primary tabular-nums">
-              {stats?.mem_label ?? "—"}
-            </span>
+            <span className="text-text-primary tabular-nums">{stats?.mem_label ?? "—"}</span>
           </div>
           <div className="h-1.5 rounded-full bg-track overflow-hidden">
             <div
@@ -91,7 +83,7 @@ export function ResourcesCard({ stats }: { stats?: OverviewStats }) {
           <div className="flex justify-between text-xs">
             <span className="text-text-secondary">Root storage</span>
             <span className="text-text-primary tabular-nums">
-              {stats
+              {stats && stats.disk_avail !== "—"
                 ? `${stats.disk_pct}% used · ${stats.disk_avail} free`
                 : "—"}
             </span>
@@ -107,9 +99,7 @@ export function ResourcesCard({ stats }: { stats?: OverviewStats }) {
         </div>
         <div className="pt-1 flex items-center justify-between text-xs border-t border-surface-border/60">
           <span className="text-text-muted">Kernel</span>
-          <span className="font-mono text-[11px] text-text-secondary">
-            {stats?.kernel ?? "—"}
-          </span>
+          <span className="font-mono text-[11px] text-text-secondary">{stats?.kernel ?? "—"}</span>
         </div>
       </div>
     </Card>
@@ -117,16 +107,18 @@ export function ResourcesCard({ stats }: { stats?: OverviewStats }) {
 }
 
 export function SourcesCard({
+  pacman,
   aur,
   chaoticAur,
   flatpak,
 }: {
+  pacman?: boolean;
   aur: boolean;
   chaoticAur: boolean;
   flatpak: boolean;
 }) {
   const sources = [
-    { name: "Pacman", active: true },
+    { name: "Pacman", active: pacman },
     { name: "AUR", active: aur },
     { name: "Chaotic-AUR", active: chaoticAur },
     { name: "Flatpak", active: flatpak },
@@ -156,7 +148,7 @@ export function SourcesCard({
               {item.name}
             </span>
             <span className="text-[11px] text-text-muted truncate">
-              {item.active ? "Enabled" : "Disabled"}
+              {item.active === undefined ? "Unknown" : item.active ? "Enabled" : "Disabled"}
             </span>
           </div>
         ))}
@@ -165,11 +157,7 @@ export function SourcesCard({
   );
 }
 
-export function QuickActionsCard({
-  onNavigate,
-}: {
-  onNavigate: (path: string) => void;
-}) {
+export function QuickActionsCard({ onNavigate }: { onNavigate: (path: string) => void }) {
   const actions = [
     { label: "Explore packages", path: "/explore", icon: Compass },
     { label: "Check for updates", path: "/updates", icon: RefreshCw },

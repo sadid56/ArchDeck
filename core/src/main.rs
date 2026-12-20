@@ -1,5 +1,7 @@
 mod background;
+mod notifier;
 use background::Background;
+use notifier::Notifier;
 mod commands;
 mod models;
 mod services;
@@ -52,10 +54,7 @@ fn restore(app: &tauri::AppHandle) {
 }
 #[tauri::command]
 fn take_pending_route() -> Option<String> {
-    PENDING_ROUTE
-        .lock()
-        .ok()
-        .and_then(|mut guard| guard.take())
+    PENDING_ROUTE.lock().ok().and_then(|mut guard| guard.take())
 }
 
 static SMOKE_REOPEN: AtomicBool = AtomicBool::new(false);
@@ -111,6 +110,12 @@ fn main() {
                     }
                 })
                 .build(app)?;
+            let notifier = Notifier::start(app.handle())?;
+            if !smoke_test() {
+                notifier.scan_system();
+                notifier.check_news();
+            }
+            app.manage(notifier);
             app.manage(Background::start(app.handle(), status)?);
             if !std::env::args().skip(1).any(|arg| arg == "--tray") && !smoke_test() {
                 open_main(app.handle())?;
@@ -139,6 +144,7 @@ fn main() {
             commands::package_icon,
             commands::chaotic_status,
             commands::integrations,
+            commands::dependencies,
             commands::overview_stats,
             commands::maintenance_stats,
             commands::mirrors,

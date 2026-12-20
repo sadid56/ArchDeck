@@ -1,10 +1,4 @@
-import {
-  ChevronDown,
-  Cpu,
-  Download,
-  Package as PackageIcon,
-  Sparkles,
-} from "lucide-react";
+import { ChevronDown, Cpu, Download, Package as PackageIcon, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import type { Review } from "@/types";
@@ -67,9 +61,7 @@ export function SourceCard({
             <Icon size={15} />
           </span>
           <div className="min-w-0">
-            <div className="font-semibold text-xs text-text-primary truncate">
-              {meta.label}
-            </div>
+            <div className="font-semibold text-xs text-text-primary truncate">{meta.label}</div>
             <div className="text-[11px] text-text-muted truncate">
               {isFetching
                 ? "Checking…"
@@ -103,10 +95,7 @@ export function SourceCard({
           onClick={onToggle}
           className="inline-flex items-center gap-1 text-[11px] text-text-secondary hover:text-text-primary disabled:opacity-40 cursor-pointer disabled:cursor-default"
         >
-          <ChevronDown
-            size={13}
-            className={`transition-transform ${isOpen ? "rotate-180" : ""}`}
-          />
+          <ChevronDown size={13} className={`transition-transform ${isOpen ? "rotate-180" : ""}`} />
           {isOpen ? "Hide list" : "Show list"}
         </button>
         {source !== "Firmware" && (

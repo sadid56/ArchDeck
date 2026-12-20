@@ -6,7 +6,7 @@ use crate::{
     },
 };
 use std::io::Write;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 async fn task<T: Send + 'static>(
     f: impl FnOnce() -> anyhow::Result<T> + Send + 'static,
@@ -34,11 +34,15 @@ pub async fn package_icon(id: String, name: String) -> Result<Option<String>, St
 }
 #[tauri::command]
 pub async fn chaotic_status() -> Result<packages::ChaoticStatus, String> {
-    task(|| Ok(packages::chaotic_status())).await
+    task(packages::chaotic_status).await
 }
 #[tauri::command]
 pub async fn integrations() -> Result<packages::Integrations, String> {
     task(|| Ok(packages::integrations())).await
+}
+#[tauri::command]
+pub async fn dependencies() -> Result<Vec<system::DependencyStatus>, String> {
+    task(|| Ok(system::dependencies())).await
 }
 #[tauri::command]
 pub async fn overview_stats() -> Result<system::OverviewStats, String> {
@@ -90,7 +94,13 @@ pub async fn arch_audit() -> Result<String, String> {
 }
 #[tauri::command]
 pub fn notify_desktop(app: AppHandle, title: String, body: String) {
-    crate::background::send_update_notification(app, title, body);
+    if let Some(notifier) = app.try_state::<crate::notifier::Notifier>() {
+        notifier.send(crate::notifier::Notice::custom(
+            title,
+            body,
+            Some("/updates".into()),
+        ));
+    }
 }
 #[tauri::command]
 pub async fn transaction(app: AppHandle, request: Request) -> Result<String, String> {
@@ -138,5 +148,3 @@ pub async fn release() -> Result<String, String> {
 pub fn version() -> &'static str {
     crate::services::preferences::VERSION
 }
-
-

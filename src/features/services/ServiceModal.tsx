@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { invoke } from "@tauri-apps/api/core";
+import { useLogs } from "@/api";
 import {
   AlertTriangle,
   Check,
@@ -18,11 +17,7 @@ import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Status } from "@/components/Status";
 import type { Review } from "@/types";
-import {
-  formatUnitName,
-  unitBadgeClass,
-  type ServiceUnit,
-} from "@/features/services/types";
+import { formatUnitName, unitBadgeClass, type ServiceUnit } from "@/features/services/types";
 
 export function ServiceModal({
   unit,
@@ -45,10 +40,7 @@ export function ServiceModal({
   const isRunning = unit.active === "active" && unit.sub === "running";
   const { base, hasSuffix } = formatUnitName(unit.name);
 
-  const journal = useQuery({
-    queryKey: ["service-logs", unit.name],
-    queryFn: () => invoke<string>("logs", { source: "", unit: unit.name }),
-  });
+  const journal = useLogs("", unit.name);
 
   function copyLogs() {
     if (!journal.data) return;
@@ -86,9 +78,7 @@ export function ServiceModal({
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="font-semibold text-base text-text-primary truncate">
                 {base}
-                {hasSuffix && (
-                  <span className="font-normal text-text-muted">.service</span>
-                )}
+                {hasSuffix && <span className="font-normal text-text-muted">.service</span>}
               </h2>
               <span
                 className={`px-2 py-0.5 rounded-md text-[11px] font-medium border ${unitBadgeClass(isFailed, isRunning)}`}
@@ -102,9 +92,7 @@ export function ServiceModal({
               )}
             </div>
             {unit.description && (
-              <p className="text-xs text-text-muted mt-1 truncate">
-                {unit.description}
-              </p>
+              <p className="text-xs text-text-muted mt-1 truncate">{unit.description}</p>
             )}
           </div>
         </div>
@@ -122,15 +110,11 @@ export function ServiceModal({
         <div className="grid grid-cols-3 gap-2.5">
           <div className="rounded-xl border border-surface-border bg-surface-subtle p-3">
             <div className="text-[11px] text-text-muted">Active State</div>
-            <div className="text-xs font-medium text-text-primary mt-0.5">
-              {unit.active}
-            </div>
+            <div className="text-xs font-medium text-text-primary mt-0.5">{unit.active}</div>
           </div>
           <div className="rounded-xl border border-surface-border bg-surface-subtle p-3">
             <div className="text-[11px] text-text-muted">Sub State</div>
-            <div className="text-xs font-medium text-text-primary mt-0.5">
-              {unit.sub}
-            </div>
+            <div className="text-xs font-medium text-text-primary mt-0.5">{unit.sub}</div>
           </div>
           <div className="rounded-xl border border-surface-border bg-surface-subtle p-3">
             <div className="text-[11px] text-text-muted">Boot Startup</div>
@@ -140,11 +124,9 @@ export function ServiceModal({
           </div>
         </div>
 
-        <div className="rounded-xl border border-surface-border bg-[#0c0e14] overflow-hidden">
+        <div className="rounded-xl border border-surface-border bg-background overflow-hidden">
           <div className="flex items-center justify-between px-3.5 py-2 border-b border-surface-border/70 bg-surface-subtle/40">
-            <span className="text-[11px] font-medium text-text-secondary">
-              Recent journal logs
-            </span>
+            <span className="text-[11px] font-medium text-text-secondary">Recent journal logs</span>
             {journal.data && (
               <button
                 type="button"
@@ -250,8 +232,7 @@ export function ServiceModal({
                       action: "service-stop",
                       title: "Stop " + unit.name + "?",
                       package: { id: unit.name },
-                      warning:
-                        "Stopping a system service may interrupt dependent applications.",
+                      warning: "Stopping a system service may interrupt dependent applications.",
                     });
                   }}
                 >

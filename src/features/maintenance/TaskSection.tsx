@@ -14,9 +14,7 @@ export function TaskSection({
 }) {
   return (
     <Card className="h-full flex flex-col">
-      <h2 className="font-semibold text-xs text-text-secondary pb-3">
-        {title}
-      </h2>
+      <h2 className="font-semibold text-xs text-text-secondary pb-3">{title}</h2>
       <div className="divide-y divide-surface-border/70 flex-1">
         {items.map((task) => {
           const Icon = task.icon;
@@ -30,12 +28,8 @@ export function TaskSection({
                   <Icon size={14} />
                 </span>
                 <div className="min-w-0">
-                  <div className="font-medium text-xs text-text-primary truncate">
-                    {task.title}
-                  </div>
-                  <p className="text-[11px] text-text-muted truncate mt-0.5">
-                    {task.description}
-                  </p>
+                  <div className="font-medium text-xs text-text-primary truncate">{task.title}</div>
+                  <p className="text-[11px] text-text-muted truncate mt-0.5">{task.description}</p>
                 </div>
               </div>
               <Button

@@ -29,8 +29,7 @@ export const DropdownItem: React.FC<DropdownItemProps> = ({
   disabled = false,
 }) => {
   const variantStyles = {
-    default:
-      "text-text-secondary hover:bg-surface-hover hover:text-text-primary",
+    default: "text-text-secondary hover:bg-surface-hover hover:text-text-primary",
     danger: "text-danger hover:bg-danger/15 hover:text-danger",
     warning: "text-warning hover:bg-warning/15 hover:text-warning",
   };

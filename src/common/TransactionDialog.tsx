@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { resizeTerminal, sendTerminalInput } from "@/api";
 import { listen } from "@tauri-apps/api/event";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
@@ -19,11 +19,15 @@ const TERMINAL_FONT =
   '"JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font", "JetBrainsMono NFM", "JetBrainsMono NF", monospace';
 
 export function TransactionDialog({
+  onReady,
+  onError,
   open,
   busy,
   close,
   result,
 }: {
+  onReady: (ready: boolean) => void;
+  onError: (e: unknown) => void;
   open: boolean;
   busy: boolean;
   close: () => void;
@@ -76,8 +80,7 @@ export function TransactionDialog({
     term.loadAddon(fit);
     term.open(host.current!);
 
-    const report = (e: unknown) =>
-      showToast({ type: "error", message: String(e) });
+    const report = (e: unknown) => showToast({ type: "error", message: String(e) });
 
     let frame = 0;
     function scheduleResize() {
@@ -86,14 +89,9 @@ export function TransactionDialog({
       frame = requestAnimationFrame(() => {
         if (!openRef.current || !host.current?.clientWidth) return;
         fit.fit();
-        if (
-          term.cols !== lastSize.current.cols ||
-          term.rows !== lastSize.current.rows
-        ) {
+        if (term.cols !== lastSize.current.cols || term.rows !== lastSize.current.rows) {
           lastSize.current = { cols: term.cols, rows: term.rows };
-          void invoke("resize", { cols: term.cols, rows: term.rows }).catch(
-            report,
-          );
+          void resizeTerminal(term.cols, term.rows).catch(report);
         }
       });
     }
@@ -108,25 +106,30 @@ export function TransactionDialog({
       }),
     ];
 
+    let disposed = false;
+    void Promise.all(subscriptions)
+      .then(() => {
+        if (!disposed) onReady(true);
+      })
+      .catch(onError);
+
     // Preserve input order even when an IPC round trip spans several keystrokes.
     let pending = Promise.resolve();
     term.onData((data) => {
-      pending = pending
-        .then(() => invoke<void>("input", { data }))
-        .catch(report);
+      pending = pending.then(() => sendTerminalInput(data)).catch(report);
     });
 
     return () => {
       cancelAnimationFrame(frame);
+      disposed = true;
       observer.disconnect();
-      subscriptions.forEach((p) => void p.then((fn) => fn()));
+      subscriptions.forEach((p) => void p.then((fn) => fn()).catch(() => {}));
       term.dispose();
     };
-  }, []);
+  }, [onReady, onError]);
 
   useEffect(() => {
-    if (result)
-      terminal.current?.writeln("\r\n" + result.replace(/\p{Cc}/gu, " "));
+    if (result) terminal.current?.writeln("\r\n" + result.replace(/\p{Cc}/gu, " "));
   }, [result]);
 
   const dialog = useRef<HTMLDialogElement>(null);
@@ -139,12 +142,9 @@ export function TransactionDialog({
         if (host.current?.clientWidth && fitAddon.current && terminal.current) {
           fitAddon.current.fit();
           const { cols, rows } = terminal.current;
-          if (
-            cols !== lastSize.current.cols ||
-            rows !== lastSize.current.rows
-          ) {
+          if (cols !== lastSize.current.cols || rows !== lastSize.current.rows) {
             lastSize.current = { cols, rows };
-            void invoke("resize", { cols, rows }).catch(() => {});
+            void resizeTerminal(cols, rows).catch(() => {});
           }
           terminal.current.focus();
         }
@@ -158,9 +158,7 @@ export function TransactionDialog({
   }, [open]);
 
   function sendKey(data: string) {
-    void invoke("input", { data }).catch((e) =>
-      showToast({ type: "error", message: String(e) }),
-    );
+    void sendTerminalInput(data).catch((e) => showToast({ type: "error", message: String(e) }));
     terminal.current?.focus();
   }
 
@@ -240,18 +238,10 @@ export function TransactionDialog({
         </span>
         {busy && (
           <div className="flex items-center gap-1.5">
-            <Button
-              size="xs"
-              variant="secondary"
-              onClick={() => sendKey("y\r")}
-            >
+            <Button size="xs" variant="secondary" onClick={() => sendKey("y\r")}>
               Yes (y)
             </Button>
-            <Button
-              size="xs"
-              variant="secondary"
-              onClick={() => sendKey("n\r")}
-            >
+            <Button size="xs" variant="secondary" onClick={() => sendKey("n\r")}>
               No (n)
             </Button>
             <Button

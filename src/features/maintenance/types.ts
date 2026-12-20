@@ -2,10 +2,12 @@ import type { HardDrive } from "lucide-react";
 
 export interface MaintenanceStats {
   cache_size: string;
-  orphans_count: number;
+  orphans_count: number | null;
   journal_size: string;
+  standard_mirrors: boolean;
   mirror_age_days: number | null;
-  db_locked: boolean;
+  db_lock?: { path: string; age_seconds: number; minimum_seconds: number; identity: string } | null;
+  db_locked: boolean | null;
 }
 
 export interface MirrorEntry {
