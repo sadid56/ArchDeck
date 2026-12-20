@@ -63,7 +63,7 @@ export function FirewallModal({
               <span
                 className={`px-2 py-0.5 rounded-md text-[11px] font-medium border ${
                   isActive
-                    ? "bg-success/10 text-success border-success/25"
+                    ? "bg-accent-soft text-accent border-accent/25"
                     : "bg-surface text-text-secondary border-surface-border"
                 }`}
               >

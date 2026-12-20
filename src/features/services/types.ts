@@ -19,6 +19,6 @@ export function formatUnitName(name: string) {
 
 export function unitBadgeClass(isFailed: boolean, isRunning: boolean) {
   if (isFailed) return "text-danger bg-danger/10 border-danger/25";
-  if (isRunning) return "text-success bg-success/10 border-success/25";
+  if (isRunning) return "text-accent bg-accent-soft border-accent/25";
   return "text-text-muted bg-surface-subtle border-surface-border";
 }

@@ -53,8 +53,13 @@ export function Logs({ errors, clearErrors }: { errors: string[]; clearErrors: (
           <Button
             size="sm"
             variant="secondary"
-            className="h-8 rounded-lg"
-            rightIcon={<ChevronDown size={14} />}
+            className={`h-8 rounded-lg ${menuOpen ? "border-accent/50 bg-accent-soft/40 text-accent" : ""}`}
+            rightIcon={
+              <ChevronDown
+                size={14}
+                className={`transition-transform duration-150 ${menuOpen ? "rotate-180 text-accent" : ""}`}
+              />
+            }
             onMouseDown={(e) => e.stopPropagation()}
             onTouchStart={(e) => e.stopPropagation()}
             onClick={() => setMenuOpen((o) => !o)}
@@ -70,6 +75,7 @@ export function Logs({ errors, clearErrors }: { errors: string[]; clearErrors: (
                 <DropdownItem
                   key={item.id}
                   label={item.label}
+                  active={source === item.id}
                   onClick={() => {
                     setSource(item.id);
                     setMenuOpen(false);
@@ -85,6 +91,7 @@ export function Logs({ errors, clearErrors }: { errors: string[]; clearErrors: (
           leftIcon={<Search size={15} />}
           placeholder="Filter log lines…"
           value={search}
+          onClear={() => setSearch("")}
           onChange={(e) => setSearch(e.target.value)}
         />
 

@@ -58,7 +58,7 @@ export function AdvisorySection({
         advisories !== undefined &&
         (advisories.length === 0 ? (
           <EmptyState
-            icon={<ShieldCheck size={22} className="text-success" />}
+            icon={<ShieldCheck size={22} className="text-accent" />}
             title="No known vulnerabilities"
             description="All installed packages passed the Arch Security Advisory check."
             className="py-8"

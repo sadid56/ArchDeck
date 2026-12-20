@@ -86,13 +86,7 @@ export function Updates({ settings, review }: { settings: Settings; review: Revi
     <>
       <Card padding="sm" className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <span
-            className={`w-10 h-10 rounded-xl flex items-center justify-center border ${
-              totalUpdates > 0
-                ? "bg-accent-soft text-accent border-accent/25"
-                : "bg-success/10 text-success border-success/25"
-            }`}
-          >
+          <span className="w-10 h-10 rounded-xl flex items-center justify-center border bg-accent-soft text-accent border-accent/25">
             {anyError ? (
               <AlertTriangle size={18} className="text-warning" />
             ) : totalUpdates > 0 ? (
@@ -186,7 +180,7 @@ export function Updates({ settings, review }: { settings: Settings; review: Revi
 
       {allSettled && totalUpdates === 0 && !anyError && (
         <EmptyState
-          icon={<CheckCircle2 size={22} className="text-success" />}
+          icon={<CheckCircle2 size={22} className="text-accent" />}
           title="Everything is up to date"
           description="No pending updates were found across your configured package sources."
         />

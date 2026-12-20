@@ -88,7 +88,7 @@ export function parseAdvisories(raw: string): Advisory[] {
 }
 
 export function ruleBadgeClass(action: string) {
-  if (action === "allow") return "bg-success/10 text-success border-success/25";
+  if (action === "allow") return "bg-accent-soft text-accent border-accent/25";
   if (action === "deny" || action === "reject") {
     return "bg-danger/10 text-danger border-danger/25";
   }

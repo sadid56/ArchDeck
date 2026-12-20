@@ -135,7 +135,7 @@ export function ServiceModal({
               >
                 {copied ? (
                   <>
-                    <Check size={12} className="text-success" />
+                    <Check size={12} className="text-accent" />
                     Copied
                   </>
                 ) : (

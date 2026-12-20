@@ -64,7 +64,7 @@ export function Configuration({ review }: { review: Review }) {
           </div>
         ) : (
           <EmptyState
-            icon={<CheckCircle2 size={22} className="text-success" />}
+            icon={<CheckCircle2 size={22} className="text-accent" />}
             title="No pending configuration merges"
             description="All readable configuration files in /etc are up to date."
           />

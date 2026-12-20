@@ -105,16 +105,50 @@ pub fn mirrors() -> Result<Vec<MirrorEntry>> {
     Ok(entries)
 }
 
+fn format_bytes(bytes: u64) -> String {
+    if bytes >= 1024 * 1024 * 1024 {
+        format!("{:.1} GiB", bytes as f64 / (1024.0 * 1024.0 * 1024.0))
+    } else {
+        format!("{:.1} MiB", bytes as f64 / 1048576.0)
+    }
+}
+
 pub fn cache_bytes() -> Option<u64> {
     let dirs = run("pacman-conf", &["CacheDir"]).ok()?;
-    let mut args = vec!["-sb", "--"];
-    args.extend(dirs.lines().filter(|s| Path::new(s).is_absolute()));
-    if args.len() <= 2 {
+    let paths: Vec<&str> = dirs
+        .lines()
+        .filter(|s| Path::new(s).is_absolute())
+        .collect();
+    if paths.is_empty() {
         return None;
     }
-    run("du", &args).ok()?.lines().try_fold(0u64, |n, line| {
-        n.checked_add(line.split_whitespace().next()?.parse().ok()?)
-    })
+    // `du` exits with code 1 if unreadable alpm `download-*` temp dirs exist,
+    // while still reporting the total size of readable package files on stdout.
+    let out = std::process::Command::new("/usr/bin/du")
+        .args(["-sb", "--"])
+        .args(&paths)
+        .env("LC_ALL", "C")
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    if !out.status.success() && out.status.code() != Some(1) {
+        return None;
+    }
+    let raw = String::from_utf8_lossy(&out.stdout);
+    let mut total = 0u64;
+    let mut found = false;
+    for line in raw.lines() {
+        if let Some(n) = line
+            .split_whitespace()
+            .next()
+            .and_then(|s| s.parse::<u64>().ok())
+        {
+            total = total.checked_add(n)?;
+            found = true;
+        }
+    }
+    found.then_some(total)
 }
 
 fn mirror_includes(conf: &str) -> Vec<&Path> {
@@ -184,11 +218,11 @@ fn runtime_paths_and_journal() {
 
 pub fn maintenance_stats() -> MaintenanceStats {
     let cache_size = cache_bytes()
-        .map(|b| format!("{:.1} MiB", b as f64 / 1048576.0))
+        .map(format_bytes)
         .unwrap_or_else(|| "—".into());
     let orphans_count = orphans().ok().map(|o| o.len());
     let journal_size = journal_bytes()
-        .map(|b| format!("{:.1} MiB", b as f64 / 1048576.0))
+        .map(format_bytes)
         .unwrap_or_else(|| "—".into());
     let (standard_mirrors, mirror_age_days) = mirror_status();
     let review = super::safety::lock_review();
@@ -212,8 +246,8 @@ pub struct OverviewStats {
     pub failed_units: Option<usize>,
     pub kernel: String,
     pub uptime: String,
-    pub mem_pct: u64,
-    pub mem_label: String,
+    pub boot_pct: u64,
+    pub boot_avail: String,
     pub disk_pct: u64,
     pub disk_avail: String,
 }
@@ -239,39 +273,8 @@ fn format_uptime() -> String {
     }
 }
 
-fn memory_usage() -> (u64, String) {
-    let Ok(raw) = std::fs::read_to_string("/proc/meminfo") else {
-        return (0, "—".into());
-    };
-    let mut total_kb = 0u64;
-    let mut avail_kb = 0u64;
-    for line in raw.lines() {
-        if let Some(rest) = line.strip_prefix("MemTotal:") {
-            total_kb = rest
-                .split_whitespace()
-                .next()
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(0);
-        } else if let Some(rest) = line.strip_prefix("MemAvailable:") {
-            avail_kb = rest
-                .split_whitespace()
-                .next()
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(0);
-        }
-    }
-    if total_kb == 0 {
-        return (0, "—".into());
-    }
-    let used_kb = total_kb.saturating_sub(avail_kb);
-    let pct = (used_kb * 100) / total_kb;
-    let used_gb = used_kb as f64 / 1_048_576.0;
-    let total_gb = total_kb as f64 / 1_048_576.0;
-    (pct, format!("{used_gb:.1} / {total_gb:.1} GiB"))
-}
-
-fn disk_usage() -> (u64, String) {
-    let Ok(raw) = run("df", &["--output=pcent,avail", "-h", "/"]) else {
+fn disk_usage(mount: &str) -> (u64, String) {
+    let Ok(raw) = run("df", &["--output=pcent,avail", "-h", mount]) else {
         return (0, "—".into());
     };
     let Some(row) = raw.lines().nth(1) else {
@@ -289,7 +292,7 @@ fn disk_usage() -> (u64, String) {
 
 pub fn overview_stats() -> OverviewStats {
     let cache_size = cache_bytes()
-        .map(|b| format!("{:.1} MiB", b as f64 / 1048576.0))
+        .map(format_bytes)
         .unwrap_or_else(|| "—".into());
     let orphans_count = orphans().ok().map(|o| o.len());
     let failed_units = run(
@@ -310,8 +313,8 @@ pub fn overview_stats() -> OverviewStats {
         .map(|s| s.trim().to_string())
         .unwrap_or_else(|_| "—".into());
     let uptime = format_uptime();
-    let (mem_pct, mem_label) = memory_usage();
-    let (disk_pct, disk_avail) = disk_usage();
+    let (boot_pct, boot_avail) = disk_usage("/boot");
+    let (disk_pct, disk_avail) = disk_usage("/");
 
     OverviewStats {
         cache_size,
@@ -319,8 +322,8 @@ pub fn overview_stats() -> OverviewStats {
         failed_units,
         kernel,
         uptime,
-        mem_pct,
-        mem_label,
+        boot_pct,
+        boot_avail,
         disk_pct,
         disk_avail,
     }
@@ -1049,6 +1052,12 @@ const DEPENDENCY_SPECS: &[DependencySpec] = &[
         alternative_of: None,
     },
 ];
+
+pub fn is_native_dependency(package: &str) -> bool {
+    DEPENDENCY_SPECS
+        .iter()
+        .any(|spec| spec.source == "Native" && spec.package == package)
+}
 
 pub fn dependencies() -> Vec<DependencyStatus> {
     DEPENDENCY_SPECS

@@ -55,6 +55,7 @@ dependencies = [
  "dirs 6.0.0",
  "portable-pty",
  "quick-xml",
+ "regex",
  "serde",
  "serde_json",
  "tauri",

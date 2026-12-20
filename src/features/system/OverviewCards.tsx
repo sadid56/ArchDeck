@@ -21,8 +21,8 @@ export interface OverviewStats {
   failed_units: number | null;
   kernel: string;
   uptime: string;
-  mem_pct: number;
-  mem_label: string;
+  boot_pct: number;
+  boot_avail: string;
   disk_pct: number;
   disk_avail: string;
 }
@@ -69,13 +69,19 @@ export function ResourcesCard({ stats }: { stats?: OverviewStats }) {
       <div className="space-y-3">
         <div className="space-y-1.5">
           <div className="flex justify-between text-xs">
-            <span className="text-text-secondary">Memory</span>
-            <span className="text-text-primary tabular-nums">{stats?.mem_label ?? "—"}</span>
+            <span className="text-text-secondary">Boot storage</span>
+            <span className="text-text-primary tabular-nums">
+              {stats && stats.boot_avail !== "—"
+                ? `${stats.boot_pct}% used · ${stats.boot_avail} free`
+                : "—"}
+            </span>
           </div>
           <div className="h-1.5 rounded-full bg-track overflow-hidden">
             <div
-              className="h-full rounded-full bg-accent transition-all duration-300"
-              style={{ width: `${stats?.mem_pct ?? 0}%` }}
+              className={`h-full rounded-full transition-all duration-300 ${
+                (stats?.boot_pct ?? 0) >= 90 ? "bg-danger" : "bg-accent"
+              }`}
+              style={{ width: `${stats?.boot_pct ?? 0}%` }}
             />
           </div>
         </div>

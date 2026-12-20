@@ -12,7 +12,7 @@ export function ServiceCard({ unit, onSelect }: { unit: ServiceUnit; onSelect: (
       variant="interactive"
       as="button"
       padding="none"
-      className="p-3.5 flex items-center text-left"
+      className="p-3.5 flex items-center text-left hover:border-accent/40 hover:bg-accent-soft/15 hover:ring-1 hover:ring-accent/20"
       onClick={onSelect}
     >
       <div className="flex items-center gap-3 min-w-0 w-full">

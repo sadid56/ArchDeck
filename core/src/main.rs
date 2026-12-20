@@ -8,7 +8,7 @@ mod services;
 use services::transaction::Session;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
-    menu::{Menu, MenuItem},
+    menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
     Manager,
 };
@@ -79,11 +79,42 @@ fn inventory_ready(app: tauri::AppHandle, count: usize) {
         }
     }
 }
+fn wait_for_previous_exit() {
+    let Some(pid) = std::env::args()
+        .find_map(|arg| arg.strip_prefix("--wait-pid=").map(String::from))
+        .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+    else {
+        return;
+    };
+    let proc_path = std::path::Path::new("/proc").join(pid);
+    for _ in 0..100 {
+        if !proc_path.exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+fn spawn_lightweight_tray() -> bool {
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    std::process::Command::new(exe)
+        .arg("--tray")
+        .arg(format!("--wait-pid={}", std::process::id()))
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .is_ok()
+}
+
 fn main() {
     if std::env::args().nth(1).as_deref() == Some("--version") {
         println!("archdeck {}", services::preferences::VERSION);
         return;
     }
+    wait_for_previous_exit();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
             if !args.iter().any(|arg| arg == "--tray") {
@@ -95,28 +126,70 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let show = MenuItem::with_id(app, "show", "Open ArchDeck", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let status =
                 MenuItem::with_id(app, "status", "Update checks off", false, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show, &status, &quit])?;
+            let updates = MenuItem::with_id(app, "updates", "Updates", true, None::<&str>)?;
+            let check_updates = MenuItem::with_id(
+                app,
+                "check_updates",
+                "Check for updates",
+                true,
+                None::<&str>,
+            )?;
+            let explore = MenuItem::with_id(app, "explore", "Explore", true, None::<&str>)?;
+            let maintenance =
+                MenuItem::with_id(app, "maintenance", "Maintenance", true, None::<&str>)?;
+            let services = MenuItem::with_id(app, "services", "Services", true, None::<&str>)?;
+            let logs = MenuItem::with_id(app, "logs", "Logs", true, None::<&str>)?;
+            let settings = MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+            let sep1 = PredefinedMenuItem::separator(app)?;
+            let sep2 = PredefinedMenuItem::separator(app)?;
+            let sep3 = PredefinedMenuItem::separator(app)?;
+            let menu = Menu::with_items(
+                app,
+                &[
+                    &show,
+                    &status,
+                    &sep1,
+                    &updates,
+                    &check_updates,
+                    &sep2,
+                    &explore,
+                    &maintenance,
+                    &services,
+                    &logs,
+                    &settings,
+                    &sep3,
+                    &quit,
+                ],
+            )?;
             TrayIconBuilder::with_id("archdeck")
                 .icon(services::preferences::default_tray_icon()?)
                 .menu(&menu)
-                .on_menu_event(|app, event| {
-                    if event.id() == "quit" && !protected(app) {
-                        app.exit(0)
-                    } else {
-                        restore(app)
+                .on_menu_event(|app, event| match event.id().as_ref() {
+                    "quit" if !protected(app) => app.exit(0),
+                    "updates" => restore_to(app, Some("/updates")),
+                    "check_updates" => {
+                        app.state::<Background>().refresh();
+                        restore_to(app, Some("/updates"));
                     }
+                    "explore" => restore_to(app, Some("/explore")),
+                    "maintenance" => restore_to(app, Some("/maintenance")),
+                    "services" => restore_to(app, Some("/services")),
+                    "logs" => restore_to(app, Some("/logs")),
+                    "settings" => restore_to(app, Some("/settings")),
+                    _ => restore(app),
                 })
                 .build(app)?;
             let notifier = Notifier::start(app.handle())?;
+            app.manage(notifier);
+            app.manage(Background::start(app.handle(), status)?);
             if !smoke_test() {
+                let notifier = app.state::<Notifier>();
                 notifier.scan_system();
                 notifier.check_news();
             }
-            app.manage(notifier);
-            app.manage(Background::start(app.handle(), status)?);
             if !std::env::args().skip(1).any(|arg| arg == "--tray") && !smoke_test() {
                 open_main(app.handle())?;
             }
@@ -178,8 +251,10 @@ fn main() {
                     api.prevent_exit();
                     assert!(app.webview_windows().is_empty());
                     restore(app);
-                } else if app.state::<Background>().keep_alive.load(Ordering::Acquire) {
-                    api.prevent_exit()
+                } else if app.state::<Background>().keep_alive.load(Ordering::Acquire)
+                    && !spawn_lightweight_tray()
+                {
+                    api.prevent_exit();
                 }
             }
             _ => {}

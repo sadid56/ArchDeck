@@ -44,7 +44,7 @@ const NOTIFICATION_ITEMS: { key: keyof NotificationPrefs; label: string; hint: s
   },
   { key: "lowDiskSpace", label: "Low disk space", hint: "/ or /boot usage at 90% or higher" },
   { key: "pacnew", label: "Config merges", hint: "Pending .pacnew or .pacsave files in /etc" },
-  { key: "cacheHigh", label: "Package cache", hint: "Pacman cache exceeds 1 GiB" },
+  { key: "cacheHigh", label: "Package cache", hint: "Pacman cache exceeds 5 GiB" },
   { key: "orphans", label: "Orphan packages", hint: "Unneeded dependency packages found" },
   { key: "journalHigh", label: "Journal storage", hint: "Systemd journal exceeds 1 GiB" },
   { key: "mirrorStale", label: "Mirrorlist age", hint: "Mirrorlist is older than 30 days" },
@@ -163,7 +163,7 @@ export function Preferences({
                 <span
                   className={`px-2 py-0.5 rounded-md text-[11px] border ${
                     chaotic.data?.enabled
-                      ? "bg-success/10 text-success border-success/25"
+                      ? "bg-accent-soft text-accent border-accent/25"
                       : "bg-surface-subtle text-text-muted border-surface-border"
                   }`}
                 >

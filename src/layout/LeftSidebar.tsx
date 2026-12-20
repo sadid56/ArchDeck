@@ -22,12 +22,12 @@ const SidebarNavButton: React.FC<SidebarNavButtonProps> = ({
     className={`group w-full flex items-center gap-3 px-3 h-9 rounded-lg text-xs font-medium border transition-[background-color,border-color,color] duration-100 ease-out cursor-pointer ${
       isActive
         ? "bg-accent-soft text-text-primary border-accent/25"
-        : "text-text-secondary border-transparent hover:bg-surface-hover hover:text-text-primary hover:border-surface-border/70"
+        : "text-text-secondary border-transparent hover:bg-accent-soft/50 hover:text-text-primary hover:border-accent/25"
     }`}
   >
     <IconComponent
       className={`w-4 h-4 shrink-0 transition-colors duration-100 ease-out ${
-        isActive ? "text-accent" : "text-text-muted group-hover:text-text-primary"
+        isActive ? "text-accent" : "text-text-muted group-hover:text-accent"
       }`}
     />
     <span className="truncate">{label}</span>

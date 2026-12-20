@@ -209,15 +209,21 @@ export function PackageModal({
               <h2 className="font-semibold text-base text-text-primary truncate">{pkg.name}</h2>
               <SourceBadge source={pkg.source} />
               {pkg.installed && (
-                <span className="rounded-md text-[11px] px-2 py-0.5 bg-success/10 text-success border border-success/25">
+                <span className="rounded-md text-[11px] px-2 py-0.5 bg-accent-soft text-accent border border-accent/25">
                   {pkg.installed_from && pkg.installed_from !== pkg.source
                     ? `Installed · ${pkg.installed_from}`
                     : "Installed"}
                 </span>
               )}
             </div>
-            <p className="text-text-muted mt-1 truncate">
-              {[pkg.version, pkg.scope, pkg.repo].filter(Boolean).join(" · ")}
+            <p className="text-text-muted mt-1 truncate tabular-nums">
+              {[
+                pkg.version,
+                pkg.scope,
+                pkg.repo && pkg.repo.toLowerCase() !== pkg.name.toLowerCase() ? pkg.repo : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </p>
           </div>
         </div>

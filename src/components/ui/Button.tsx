@@ -16,11 +16,11 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 const variantStyles: Record<ButtonVariant, string> = {
   primary:
-    "bg-(--btn-primary-bg) hover:bg-(--btn-primary-hover) text-(--btn-primary-text) font-semibold border border-(--btn-primary-border) shadow-md disabled:hover:bg-(--btn-primary-bg)",
+    "bg-(--btn-primary-bg) hover:bg-(--btn-primary-hover) text-(--btn-primary-text) font-semibold border border-(--btn-primary-border) hover:border-accent hover:ring-1 hover:ring-accent/30 shadow-md disabled:hover:bg-(--btn-primary-bg) disabled:hover:border-(--btn-primary-border) disabled:hover:ring-0",
   secondary:
-    "bg-surface text-text-secondary border border-surface-border hover:bg-surface-hover hover:text-text-primary hover:border-border-strong",
+    "bg-surface text-text-secondary border border-surface-border hover:bg-surface-hover hover:text-text-primary hover:border-accent hover:ring-1 hover:ring-accent/30 disabled:hover:border-surface-border disabled:hover:ring-0",
   outline:
-    "bg-transparent text-text-secondary border border-surface-border hover:bg-surface-hover hover:text-text-primary hover:border-border-strong",
+    "bg-transparent text-text-secondary border border-surface-border hover:bg-surface-hover hover:text-text-primary hover:border-accent hover:ring-1 hover:ring-accent/30 disabled:hover:border-surface-border disabled:hover:ring-0",
   ghost:
     "bg-transparent text-text-secondary hover:text-text-primary hover:bg-surface-hover border border-transparent",
   danger:
@@ -60,7 +60,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         type={type}
         disabled={isButtonDisabled}
-        className={`inline-flex items-center justify-center font-medium transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed select-none cursor-pointer ${fullWidth ? "w-full" : ""} ${variantStyles[variant]} ${sizeStyles[size]} ${className}`}
+        className={`inline-flex items-center justify-center font-medium transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed select-none cursor-pointer ${fullWidth ? "w-full" : ""} ${variantStyles[variant]} ${sizeStyles[size]} ${className}`}
         {...props}
       >
         {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : leftIcon}

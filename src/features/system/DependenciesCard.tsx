@@ -57,7 +57,7 @@ export function DependenciesCard({
       <Status state={dependencies} />
 
       {showWhenReady && dependencies.data && !dependencies.error && missing.length === 0 && (
-        <p className="text-sm text-success">
+        <p className="text-sm text-accent">
           All required and optional system dependencies are installed.
         </p>
       )}

@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
  if(cmd==="package_icon")return null;
  if(cmd==="chaotic_status")return {enabled:false,keyring:false,mirrorlist:false};
  if(cmd==="integrations")return {pacman:true,helpers:["yay"],firmware:false,aur:true,flatpak:true,chaotic_aur:false};
- if(cmd==="overview_stats")return {cache_size:"420M",orphans_count:0,failed_units:window.transactions.length?0:1,kernel:"6.12.1-arch1-1",uptime:"2h 15m",mem_pct:38,mem_label:"6.1 / 16.0 GiB",disk_pct:45,disk_avail:"120G"};
+ if(cmd==="overview_stats")return {cache_size:"420M",orphans_count:0,failed_units:window.transactions.length?0:1,kernel:"6.12.1-arch1-1",uptime:"2h 15m",boot_pct:38,boot_avail:"310M",disk_pct:45,disk_avail:"120G"};
  if(cmd==="services")return [
   {name:"NetworkManager.service",load:"loaded",active:"active",sub:"running",description:"Network Manager",enabled:"enabled"},
   {name:"example.service",load:"loaded",active:window.transactions.length?"active":"failed",sub:window.transactions.length?"running":"failed",description:"Example Service",enabled:"disabled"}

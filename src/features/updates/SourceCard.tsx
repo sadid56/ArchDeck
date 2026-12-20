@@ -8,7 +8,7 @@ export const SOURCE_META: Record<
   { label: string; description: string; icon: typeof PackageIcon }
 > = {
   Pacman: {
-    label: "System (Pacman)",
+    label: "Pacman",
     description: "Official Arch & configured repositories",
     icon: PackageIcon,
   },
@@ -52,12 +52,25 @@ export function SourceCard({
     icon: PackageIcon,
   };
   const Icon = meta.icon;
+  const hasUpdates = count > 0;
+  const showFooter = hasUpdates || hasError;
 
   return (
-    <Card padding="sm" className="space-y-3">
+    <Card
+      padding="sm"
+      className={`flex flex-col justify-between gap-3 ${
+        hasUpdates ? "border-accent/35 bg-accent-soft/15" : ""
+      }`}
+    >
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <span className="p-2 rounded-lg bg-surface-subtle border border-surface-border text-text-muted shrink-0">
+          <span
+            className={`p-2 rounded-lg border shrink-0 ${
+              hasUpdates
+                ? "bg-accent-soft border-accent/25 text-accent"
+                : "bg-surface-subtle border-surface-border text-text-muted"
+            }`}
+          >
             <Icon size={15} />
           </span>
           <div className="min-w-0">
@@ -67,18 +80,18 @@ export function SourceCard({
                 ? "Checking…"
                 : hasError
                   ? "Check failed"
-                  : count > 0
+                  : hasUpdates
                     ? `${count} available`
                     : "Up to date"}
             </div>
           </div>
         </div>
-        {(isFetching || hasError || count > 0) && (
+        {(isFetching || hasError || hasUpdates) && (
           <span
-            className={`shrink-0 px-2 py-0.5 rounded-md text-[10px] font-medium border ${
+            className={`shrink-0 px-2 py-0.5 rounded-md text-[10px] font-medium border tabular-nums ${
               hasError
                 ? "bg-danger/10 text-danger border-danger/25"
-                : count > 0
+                : hasUpdates
                   ? "bg-accent-soft text-accent border-accent/25"
                   : "bg-surface-subtle text-text-muted border-surface-border"
             }`}
@@ -88,33 +101,37 @@ export function SourceCard({
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-2 pt-1 border-t border-surface-border/60">
-        <button
-          type="button"
-          disabled={!count && !hasError}
-          onClick={onToggle}
-          className="inline-flex items-center gap-1 text-[11px] text-text-secondary hover:text-text-primary disabled:opacity-40 cursor-pointer disabled:cursor-default"
-        >
-          <ChevronDown size={13} className={`transition-transform ${isOpen ? "rotate-180" : ""}`} />
-          {isOpen ? "Hide list" : "Show list"}
-        </button>
-        {source !== "Firmware" && (
-          <Button
-            size="sm"
-            variant={count > 0 ? "primary" : "secondary"}
-            disabled={!count || isFetching || hasError}
-            onClick={() =>
-              review({
-                title: "Upgrade " + source + " packages?",
-                action: "upgrade",
-                package: { source },
-              })
-            }
+      {showFooter && (
+        <div className="flex items-center justify-between gap-2 pt-2 border-t border-surface-border/60">
+          <button
+            type="button"
+            onClick={onToggle}
+            className="inline-flex items-center gap-1 text-[11px] text-text-secondary hover:text-accent cursor-pointer transition-colors"
           >
-            Update
-          </Button>
-        )}
-      </div>
+            <ChevronDown
+              size={13}
+              className={`transition-transform duration-150 ${isOpen ? "rotate-180" : ""}`}
+            />
+            {isOpen ? "Hide list" : "Show list"}
+          </button>
+          {source !== "Firmware" && hasUpdates && (
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={isFetching || hasError}
+              onClick={() =>
+                review({
+                  title: "Upgrade " + source + " packages?",
+                  action: "upgrade",
+                  package: { source },
+                })
+              }
+            >
+              Update
+            </Button>
+          )}
+        </div>
+      )}
     </Card>
   );
 }

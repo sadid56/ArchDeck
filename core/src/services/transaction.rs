@@ -83,6 +83,13 @@ fn plan(r: &Request) -> Result<Vec<String>> {
         ("remove", "Pacman" | "AUR" | "Chaotic-AUR") => {
             vec!["sudo", "/usr/bin/pacman", "-Rs", "--", id]
         }
+        ("install", "Native") => {
+            ensure!(
+                super::system::is_native_dependency(id),
+                "Unsupported dependency package"
+            );
+            vec!["sudo", "/usr/bin/pacman", "-S", "--needed", "--", id]
+        }
         ("install", "Flatpak") => {
             validate(&p.repo)?;
             vec!["flatpak", "install", scope(&p.scope)?, &p.repo, id]
@@ -530,5 +537,23 @@ mod tests {
         r.action = "firewalld-remove-port".into();
         r.package.id = "8080/tcp;rm".into();
         assert!(plan(&r).is_err());
+    }
+    #[test]
+    fn native_dependency_install_validates_allowlist() {
+        let valid = Request {
+            action: "install".into(),
+            package: Package::new("Native", "meld", ""),
+            ..Default::default()
+        };
+        assert_eq!(
+            plan(&valid).unwrap(),
+            ["sudo", "/usr/bin/pacman", "-S", "--needed", "--", "meld"]
+        );
+        let invalid = Request {
+            action: "install".into(),
+            package: Package::new("Native", "unknown-pkg", ""),
+            ..Default::default()
+        };
+        assert!(plan(&invalid).is_err());
     }
 }

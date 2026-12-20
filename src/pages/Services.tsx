@@ -86,6 +86,10 @@ export function Services({ review }: { review: Review }) {
           leftIcon={<Search size={15} />}
           placeholder="Search services…"
           value={search}
+          onClear={() => {
+            setSearch("");
+            setLimit(50);
+          }}
           onChange={(e) => {
             setSearch(e.target.value);
             setLimit(50);

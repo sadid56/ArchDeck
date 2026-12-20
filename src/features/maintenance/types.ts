@@ -31,7 +31,7 @@ export function pingClass(ms: number | null) {
     return "bg-danger/10 text-danger border-danger/25";
   }
   if (ms < 100) {
-    return "bg-success/10 text-success border-success/25";
+    return "bg-accent-soft text-accent border-accent/25";
   }
   return "bg-surface-subtle text-text-secondary border-surface-border";
 }

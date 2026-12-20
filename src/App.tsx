@@ -113,20 +113,8 @@ export default function App() {
     const unlistenNav = listen<string>("navigate", ({ payload: route }) => {
       if (route) navigate(route);
     });
-
-    const unlistenNotice = listen<{
-      title: string;
-      body: string;
-      urgency: "low" | "normal" | "critical";
-    }>("archdeck-notice", ({ payload }) => {
-      showToast({
-        type: payload.urgency === "critical" ? "error" : "info",
-        message: `${payload.title}: ${payload.body}`,
-      });
-    });
     return () => {
       void unlistenNav.then((fn) => fn()).catch(() => {});
-      void unlistenNotice.then((fn) => fn()).catch(() => {});
     };
   }, [navigate, startPage]);
 

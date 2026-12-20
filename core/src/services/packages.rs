@@ -540,11 +540,65 @@ fn merge_sources(rows: Vec<Package>, preference: &str) -> Vec<Package> {
     result
 }
 
+fn build_search_regex(query: &str) -> Option<regex::Regex> {
+    let pattern = if let Some(inner) = query.strip_prefix('/').and_then(|s| s.strip_suffix('/')) {
+        if inner.is_empty() {
+            return None;
+        }
+        inner
+    } else if query.chars().any(|c| {
+        matches!(
+            c,
+            '^' | '$' | '*' | '+' | '?' | '|' | '(' | ')' | '[' | ']' | '{' | '}' | '\\'
+        )
+    }) || query.contains(".*")
+    {
+        query
+    } else {
+        return None;
+    };
+    regex::RegexBuilder::new(pattern)
+        .case_insensitive(true)
+        .size_limit(1 << 20)
+        .build()
+        .ok()
+}
+
+fn search_rank(pkg: &Package, needle: &str, tokens: &[&str], re: Option<&regex::Regex>) -> u8 {
+    let name = pkg.name.to_ascii_lowercase();
+    let id = pkg.id.to_ascii_lowercase();
+    if let Some(re) = re {
+        if let Some(m) = re.find(&pkg.name).or_else(|| re.find(&pkg.id)) {
+            if m.start() == 0 && (m.end() == pkg.name.len() || m.end() == pkg.id.len()) {
+                return 0;
+            }
+            if m.start() == 0 {
+                return 1;
+            }
+            return 2;
+        }
+        return 3;
+    }
+    if name == needle || id == needle {
+        return 0;
+    }
+    if let Some(first) = tokens.first() {
+        if name.starts_with(first) || id.starts_with(first) {
+            return 1;
+        }
+    }
+    if tokens.iter().all(|tok| name.contains(tok) || id.contains(tok)) {
+        return 2;
+    }
+    3
+}
+
 pub fn list_page(req: PageRequest) -> Result<PageResponse> {
     let action = req.action.as_str();
     let src = req.source.as_str();
     let trimmed = req.query.trim();
-    let aur_query = if trimmed.chars().count() >= 2 {
+    let is_slash_regex = trimmed.starts_with('/') && trimmed.ends_with('/') && trimmed.len() > 2;
+    let aur_query = if !is_slash_regex && trimmed.chars().count() >= 2 {
         trimmed
     } else {
         ""
@@ -597,30 +651,56 @@ pub fn list_page(req: PageRequest) -> Result<PageResponse> {
     } else {
         all_items
     };
+    let compiled_regex = build_search_regex(trimmed);
     let needle = trimmed.to_ascii_lowercase();
-    let filtered: Vec<Package> = if needle.is_empty() {
+    let tokens: Vec<&str> = needle.split_whitespace().collect();
+    let matches_fields = |fields: &[&str]| {
+        if let Some(re) = &compiled_regex {
+            fields.iter().any(|field| re.is_match(field))
+        } else {
+            tokens
+                .iter()
+                .all(|tok| fields.iter().any(|field| field.to_ascii_lowercase().contains(tok)))
+        }
+    };
+    let mut filtered: Vec<Package> = if trimmed.is_empty() {
         all_items
     } else {
         all_items
             .into_iter()
             .filter(|p| {
-                (action == "explore" && !aur_query.is_empty() && p.source == "AUR")
-                    || p.alternatives.iter().any(|alt| {
-                        (alt.source == "AUR" && !aur_query.is_empty())
-                            || alt.description.to_ascii_lowercase().contains(&needle)
-                            || alt.repo.to_ascii_lowercase().contains(&needle)
-                    })
-                    || [
-                        p.id.as_str(),
-                        p.name.as_str(),
-                        p.repo.as_str(),
-                        p.description.as_str(),
-                    ]
-                    .iter()
-                    .any(|field| field.to_ascii_lowercase().contains(&needle))
+                if action == "explore" && !aur_query.is_empty() && p.source == "AUR" {
+                    return true;
+                }
+                if p.alternatives.iter().any(|alt| {
+                    (alt.source == "AUR" && !aur_query.is_empty())
+                        || matches_fields(&[
+                            p.id.as_str(),
+                            p.name.as_str(),
+                            alt.repo.as_str(),
+                            alt.description.as_str(),
+                        ])
+                }) {
+                    return true;
+                }
+                matches_fields(&[
+                    p.id.as_str(),
+                    p.name.as_str(),
+                    p.repo.as_str(),
+                    p.description.as_str(),
+                ])
             })
             .collect()
     };
+    if !trimmed.is_empty() {
+        filtered.sort_by(|a, b| {
+            let ra = search_rank(a, &needle, &tokens, compiled_regex.as_ref());
+            let rb = search_rank(b, &needle, &tokens, compiled_regex.as_ref());
+            ra.cmp(&rb)
+                .then_with(|| a.name.len().cmp(&b.name.len()))
+                .then_with(|| a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase()))
+        });
+    }
 
     let page_size = req.page_size.clamp(1, 100);
     let total = filtered.len();
@@ -1140,4 +1220,39 @@ fn merge_only_exact_native_matches() {
     let merged = merge_sources(rows, "AUR");
     assert_eq!(merged[0].repo, "extra");
     assert_eq!(merged[0].alternatives.len(), 2);
+}
+
+#[test]
+fn search_regex_detection() {
+    assert!(build_search_regex("prometheus wireguard").is_none());
+    let re = build_search_regex("^prometheus-.*wireguard").unwrap();
+    assert!(re.is_match("prometheus-wireguard-exporter"));
+    assert!(!re.is_match("other-prometheus-wireguard"));
+    let wrapped = build_search_regex("/vim|neovim/").unwrap();
+    assert!(wrapped.is_match("Neovim"));
+    assert!(build_search_regex("/[invalid/").is_none());
+}
+
+#[test]
+fn search_rank_orders_exact_then_prefix_then_contains_then_desc() {
+    let mk = |name: &str, desc: &str| {
+        let mut p = Package::new("Pacman", name, "1");
+        p.description = desc.into();
+        p
+    };
+    let items = [
+        mk("playerctl", "controls vlc"),
+        mk("libvlc", "VLC library"),
+        mk("vlc-cli", "VLC command line"),
+        mk("vlc", "media player"),
+    ];
+    let mut ranked: Vec<_> = items.iter().collect();
+    let tokens = ["vlc"];
+    ranked.sort_by(|a, b| {
+        search_rank(a, "vlc", &tokens, None)
+            .cmp(&search_rank(b, "vlc", &tokens, None))
+            .then_with(|| a.name.len().cmp(&b.name.len()))
+    });
+    let names: Vec<&str> = ranked.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, vec!["vlc", "vlc-cli", "libvlc", "playerctl"]);
 }

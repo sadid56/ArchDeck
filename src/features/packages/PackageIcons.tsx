@@ -35,7 +35,7 @@ export function AppIcon({ pkg, size = "md" }: { pkg: Package; size?: "md" | "lg"
 
   return (
     <span
-      className={`${boxSize} shrink-0 flex items-center justify-center overflow-hidden bg-accent-soft text-accent border border-surface-border/60`}
+      className={`${boxSize} shrink-0 flex items-center justify-center overflow-hidden bg-surface-subtle text-text-muted border border-surface-border/80`}
     >
       {src ? (
         <img

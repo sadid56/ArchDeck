@@ -1,0 +1,12 @@
+{
+  "productName": "ArchDeck Dev",
+  "identifier": "org.archdeck.desktop.dev",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "ArchDeck (Dev)"
+      }
+    ]
+  }
+}

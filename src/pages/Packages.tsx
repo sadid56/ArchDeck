@@ -101,6 +101,10 @@ export function Packages({
           leftIcon={<Search size={15} />}
           placeholder={`Search ${source === "All" ? "all packages" : source}…`}
           value={search}
+          onClear={() => {
+            setSearch("");
+            setCurrentPage(1);
+          }}
           onChange={(e) => {
             setSearch(e.target.value);
             setCurrentPage(1);
@@ -110,8 +114,13 @@ export function Packages({
           <Button
             size="sm"
             variant="secondary"
-            className="h-8 rounded-lg"
-            rightIcon={<ChevronDown size={14} />}
+            className={`h-8 rounded-lg ${menuOpen ? "border-accent/50 bg-accent-soft/40 text-accent" : ""}`}
+            rightIcon={
+              <ChevronDown
+                size={14}
+                className={`transition-transform duration-150 ${menuOpen ? "rotate-180 text-accent" : ""}`}
+              />
+            }
             onMouseDown={(e) => e.stopPropagation()}
             onTouchStart={(e) => e.stopPropagation()}
             onClick={() => setMenuOpen((v) => !v)}
@@ -124,7 +133,12 @@ export function Packages({
               onClose={() => setMenuOpen(false)}
             >
               {sources.map((tab) => (
-                <DropdownItem key={tab} label={tab} onClick={() => changeSource(tab)} />
+                <DropdownItem
+                  key={tab}
+                  label={tab}
+                  active={source === tab}
+                  onClick={() => changeSource(tab)}
+                />
               ))}
             </Dropdown>
           )}
@@ -212,6 +226,7 @@ export function Packages({
                   <PackageCard
                     key={`${pkg.source}:${pkg.repo}:${pkg.id}:${pkg.scope}`}
                     showSources={settings.showSources}
+                    showInstalled={explore}
                     pkg={pkg}
                     onSelect={() => setSelected(pkg)}
                   />

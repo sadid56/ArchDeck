@@ -128,7 +128,7 @@ export function Security({ review }: { review: Review }) {
                         <span
                           className={`px-2 py-0.5 rounded-md text-[11px] font-medium border ${
                             isActive
-                              ? "bg-success/10 text-success border-success/25"
+                              ? "bg-accent-soft text-accent border-accent/25"
                               : notInstalled
                                 ? "bg-surface-subtle text-text-muted border-surface-border opacity-70"
                                 : "bg-surface-subtle text-text-secondary border-surface-border"
@@ -166,7 +166,7 @@ export function Security({ review }: { review: Review }) {
                     <span
                       className={`shrink-0 px-2 py-0.5 rounded-md text-[11px] font-medium border ${
                         perm.ok
-                          ? "bg-success/10 text-success border-success/25"
+                          ? "bg-accent-soft text-accent border-accent/25"
                           : "bg-danger/10 text-danger border-danger/25"
                       }`}
                     >

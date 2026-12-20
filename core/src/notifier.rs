@@ -12,9 +12,9 @@ use std::{
 use std::time::SystemTime;
 #[cfg(target_os = "linux")]
 use std::sync::mpsc::RecvTimeoutError;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::AppHandle;
 
-pub const CACHE_ALERT_BYTES: u64 = 1024 * 1024 * 1024; // 1 GiB
+pub const CACHE_ALERT_BYTES: u64 = 5 * 1024 * 1024 * 1024; // 5 GiB
 pub const JOURNAL_ALERT_BYTES: u64 = 1024 * 1024 * 1024; // 1 GiB
 pub const DISK_WARN_PERCENT: u64 = 90;
 pub const MIRROR_STALE_DAYS: u64 = 30;
@@ -188,7 +188,7 @@ impl Notice {
     }
 
     pub fn cache_high(bytes: u64) -> Self {
-        let gib = bytes as f64 / CACHE_ALERT_BYTES as f64;
+        let gib = bytes as f64 / (1024.0 * 1024.0 * 1024.0);
         let key = format!("{:.1}", gib);
         Self {
             kind: NoticeKind::CacheHigh,
@@ -464,9 +464,6 @@ fn parse_df_low_space(df_output: &str, threshold_pct: u64) -> Vec<(String, u64)>
 }
 
 fn dispatch(app: &AppHandle, notice: Notice) {
-    if app.get_webview_window("main").is_some() {
-        let _ = app.emit_to("main", "archdeck-notice", &notice);
-    }
     let handle = app.clone();
     let _ = std::thread::Builder::new()
         .name("notify-send".into())
@@ -522,116 +519,136 @@ fn evaluate_system(
     };
 
     // 1. Pacman database lock
-    let db_lock = crate::services::safety::lock_path().is_ok_and(|p| p.exists());
-    emit_or_clear(NoticeKind::DbLocked, db_lock.then(Notice::db_locked));
+    if prefs.is_enabled(NoticeKind::DbLocked) {
+        let db_lock = crate::services::safety::lock_path().is_ok_and(|p| p.exists());
+        emit_or_clear(NoticeKind::DbLocked, db_lock.then(Notice::db_locked));
+    }
 
     // 2. .pacnew / .pacsave conflicts
-    let (configs, _) = system::config_files();
-    emit_or_clear(
-        NoticeKind::PacnewConflict,
-        (!configs.is_empty()).then(|| Notice::pacnew(configs.len())),
-    );
+    if prefs.is_enabled(NoticeKind::PacnewConflict) {
+        let (configs, _) = system::config_files();
+        emit_or_clear(
+            NoticeKind::PacnewConflict,
+            (!configs.is_empty()).then(|| Notice::pacnew(configs.len())),
+        );
+    }
 
-    // 3. Cache > 1 GiB
-    let cache_bytes = system::cache_bytes();
-    emit_or_clear(
-        NoticeKind::CacheHigh,
-        cache_bytes
-            .filter(|&b| b > CACHE_ALERT_BYTES)
-            .map(Notice::cache_high),
-    );
+    // 3. Cache > 5 GiB
+    if prefs.is_enabled(NoticeKind::CacheHigh) {
+        let cache_bytes = system::cache_bytes();
+        emit_or_clear(
+            NoticeKind::CacheHigh,
+            cache_bytes
+                .filter(|&b| b > CACHE_ALERT_BYTES)
+                .map(Notice::cache_high),
+        );
+    }
 
     // 4. Orphan packages
-    let orphan_count = system::orphans().map(|o| o.len()).unwrap_or(0);
-    emit_or_clear(
-        NoticeKind::Orphans,
-        (orphan_count > 0).then(|| Notice::orphans(orphan_count)),
-    );
+    if prefs.is_enabled(NoticeKind::Orphans) {
+        let orphan_count = system::orphans().map(|o| o.len()).unwrap_or(0);
+        emit_or_clear(
+            NoticeKind::Orphans,
+            (orphan_count > 0).then(|| Notice::orphans(orphan_count)),
+        );
+    }
 
     // 5. Failed systemd services
-    let failed_units: Vec<String> = system::services()
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|u| u.active == "failed")
-        .map(|u| u.name)
-        .collect();
-    emit_or_clear(
-        NoticeKind::ServiceFailed,
-        (!failed_units.is_empty()).then(|| Notice::service_failed(&failed_units)),
-    );
+    if prefs.is_enabled(NoticeKind::ServiceFailed) {
+        let failed_units: Vec<String> = system::services()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|u| u.active == "failed")
+            .map(|u| u.name)
+            .collect();
+        emit_or_clear(
+            NoticeKind::ServiceFailed,
+            (!failed_units.is_empty()).then(|| Notice::service_failed(&failed_units)),
+        );
+    }
 
     // 6. Security alerts (bad critical file permissions or arch-audit findings)
-    let sec = system::security_status();
-    let bad_perms: Vec<String> = sec
-        .permissions
-        .into_iter()
-        .filter(|p| !p.ok)
-        .map(|p| p.path)
-        .collect();
-    let audit_lines: Vec<String> = if sec.arch_audit_installed {
-        system::arch_audit()
-            .unwrap_or_default()
-            .lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty())
-            .map(String::from)
-            .collect()
-    } else {
-        Vec::new()
-    };
-    let sec_notice = if !bad_perms.is_empty() || !audit_lines.is_empty() {
-        let mut parts = Vec::new();
-        if !bad_perms.is_empty() {
-            parts.push(format!("{} permission issue(s)", bad_perms.len()));
-        }
-        if !audit_lines.is_empty() {
-            parts.push(format!("{} vulnerable package(s)", audit_lines.len()));
-        }
-        let key = format!("p:{}|a:{}", bad_perms.join(","), audit_lines.len());
-        Some(Notice::security_alert(parts.join(" · "), key))
-    } else {
-        None
-    };
-    emit_or_clear(NoticeKind::SecurityAlert, sec_notice);
+    if prefs.is_enabled(NoticeKind::SecurityAlert) {
+        let sec = system::security_status();
+        let bad_perms: Vec<String> = sec
+            .permissions
+            .into_iter()
+            .filter(|p| !p.ok)
+            .map(|p| p.path)
+            .collect();
+        let audit_lines: Vec<String> = if sec.arch_audit_installed {
+            system::arch_audit()
+                .unwrap_or_default()
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+                .map(String::from)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let sec_notice = if !bad_perms.is_empty() || !audit_lines.is_empty() {
+            let mut parts = Vec::new();
+            if !bad_perms.is_empty() {
+                parts.push(format!("{} permission issue(s)", bad_perms.len()));
+            }
+            if !audit_lines.is_empty() {
+                parts.push(format!("{} vulnerable package(s)", audit_lines.len()));
+            }
+            let key = format!("p:{}|a:{}", bad_perms.join(","), audit_lines.len());
+            Some(Notice::security_alert(parts.join(" · "), key))
+        } else {
+            None
+        };
+        emit_or_clear(NoticeKind::SecurityAlert, sec_notice);
+    }
 
     // 7. Reboot required after kernel upgrade
-    let reboot_notice = run("uname", &["-r"]).ok().and_then(|raw| {
-        let rel = raw.trim();
-        let modules_root = Path::new("/usr/lib/modules");
-        if rel.is_empty() || !modules_root.exists() {
-            return None;
-        }
-        (!modules_root.join(rel).exists()).then(|| Notice::reboot_required(rel))
-    });
-    emit_or_clear(NoticeKind::RebootRequired, reboot_notice);
+    if prefs.is_enabled(NoticeKind::RebootRequired) {
+        let reboot_notice = run("uname", &["-r"]).ok().and_then(|raw| {
+            let rel = raw.trim();
+            let modules_root = Path::new("/usr/lib/modules");
+            if rel.is_empty() || !modules_root.exists() {
+                return None;
+            }
+            (!modules_root.join(rel).exists()).then(|| Notice::reboot_required(rel))
+        });
+        emit_or_clear(NoticeKind::RebootRequired, reboot_notice);
+    }
 
     // 8. Low disk space on / or /boot (>= 90%)
-    let low_mounts = run("df", &["-P", "/", "/boot"])
-        .ok()
-        .map(|raw| parse_df_low_space(&raw, DISK_WARN_PERCENT))
-        .unwrap_or_default();
-    emit_or_clear(
-        NoticeKind::LowDiskSpace,
-        (!low_mounts.is_empty()).then(|| Notice::low_disk_space(&low_mounts)),
-    );
+    if prefs.is_enabled(NoticeKind::LowDiskSpace) {
+        let low_mounts = run("df", &["-P", "/", "/boot"])
+            .ok()
+            .map(|raw| parse_df_low_space(&raw, DISK_WARN_PERCENT))
+            .unwrap_or_default();
+        emit_or_clear(
+            NoticeKind::LowDiskSpace,
+            (!low_mounts.is_empty()).then(|| Notice::low_disk_space(&low_mounts)),
+        );
+    }
 
     // 9. Journal storage > 1 GiB
-    let journal_bytes = system::journal_bytes();
-    emit_or_clear(
-        NoticeKind::JournalHigh,
-        journal_bytes
-            .filter(|&b| b > JOURNAL_ALERT_BYTES)
-            .map(Notice::journal_high),
-    );
+    if prefs.is_enabled(NoticeKind::JournalHigh) {
+        let journal_bytes = system::journal_bytes();
+        emit_or_clear(
+            NoticeKind::JournalHigh,
+            journal_bytes
+                .filter(|&b| b > JOURNAL_ALERT_BYTES)
+                .map(Notice::journal_high),
+        );
+    }
 
     // 10. Stale mirrorlist (> 30 days)
-    let mirror_age = system::mirror_status().1;
-    emit_or_clear(
-        NoticeKind::MirrorStale,
-        mirror_age
-            .filter(|&days| days > MIRROR_STALE_DAYS)
-            .map(Notice::mirror_stale),
-    );
+    if prefs.is_enabled(NoticeKind::MirrorStale) {
+        let mirror_age = system::mirror_status().1;
+        emit_or_clear(
+            NoticeKind::MirrorStale,
+            mirror_age
+                .filter(|&days| days > MIRROR_STALE_DAYS)
+                .map(Notice::mirror_stale),
+        );
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]

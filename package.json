@@ -12,7 +12,7 @@
     "check": "tsc --noEmit",
     "lint": "pnpm lint:ui && pnpm check && pnpm lint:rust",
     "tauri": "cd core && ../node_modules/.bin/tauri",
-    "tauri:dev": "cd core && ../node_modules/.bin/tauri dev",
+    "tauri:dev": "cd core && ../node_modules/.bin/tauri dev --config tauri.dev.conf.json",
     "tauri:build": "cd core && ../node_modules/.bin/tauri build",
     "lint:ui": "oxlint --deny-warnings .",
     "lint:rust": "cargo clippy --manifest-path core/Cargo.toml --all-targets --locked -- -D warnings",
