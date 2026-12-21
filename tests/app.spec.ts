@@ -76,17 +76,17 @@ test("removal requires review and supports cancellation", async ({ page }) => {
 test("source failures are visible and logged in Logs dropdown", async ({ page }) => {
   await page.getByRole("button", { name: "Explore", exact: true }).click();
   await page.getByRole("button", { name: "All", exact: true }).click();
-  await page.getByRole("button", { name: "Flatpak", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Flatpak", exact: true }).click();
   await expect(
     page.getByRole("alert").filter({ hasText: "Flatpak unavailable" }).first(),
   ).toBeVisible();
   await page.locator("aside").getByText("Logs", { exact: true }).click();
   await expect(page.locator("main")).toContainText("boot error line 1");
   await page.getByRole("button", { name: "System Errors (Boot)" }).click();
-  await page.getByRole("button", { name: "Pacman Logs" }).click();
+  await page.getByRole("menuitem", { name: "Pacman Logs" }).click();
   await expect(page.locator("main")).toContainText("upgraded example");
   await page.getByRole("button", { name: "Pacman Logs" }).click();
-  await page.getByRole("button", { name: "App Error Logs" }).click();
+  await page.getByRole("menuitem", { name: "App Error Logs" }).click();
   await expect(page.locator("main")).toContainText("Flatpak unavailable");
 });
 test("navigation at minimum window size", async ({ page }) => {

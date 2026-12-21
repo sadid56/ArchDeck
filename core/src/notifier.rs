@@ -518,9 +518,9 @@ fn evaluate_system(
         }
     };
 
-    // 1. Pacman database lock
+    // 1. Pacman database lock (only notify when stale and no package manager is running)
     if prefs.is_enabled(NoticeKind::DbLocked) {
-        let db_lock = crate::services::safety::lock_path().is_ok_and(|p| p.exists());
+        let db_lock = crate::services::safety::stale_lock();
         emit_or_clear(NoticeKind::DbLocked, db_lock.then(Notice::db_locked));
     }
 

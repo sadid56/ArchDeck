@@ -11,6 +11,46 @@ pub fn lock_path() -> Result<PathBuf> {
 
 pub const MIN_LOCK_AGE: u64 = 300;
 
+const PACKAGE_MANAGERS: &[&str] = &[
+    "pacman",
+    "pacman-static",
+    "yay",
+    "paru",
+    "pikaur",
+    "makepkg",
+    "pamac",
+    "pamac-manager",
+    "packagekitd",
+    "octopi",
+    "trizen",
+];
+
+pub fn package_manager_running() -> bool {
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return false;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(pid) = name.to_str() else {
+            continue;
+        };
+        if !pid.bytes().all(|b| b.is_ascii_digit()) {
+            continue;
+        }
+        if let Ok(comm) = std::fs::read_to_string(entry.path().join("comm")) {
+            if PACKAGE_MANAGERS.contains(&comm.trim()) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+pub fn stale_lock() -> bool {
+    matches!(lock_review(), Ok(Some(review)) if review.age_seconds >= review.minimum_seconds)
+        && !package_manager_running()
+}
+
 #[derive(serde::Serialize)]
 pub struct LockReview {
     pub path: String,
