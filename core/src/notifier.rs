@@ -91,7 +91,7 @@ impl NotificationPrefs {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum NoticeKind {
     Updates,
@@ -654,6 +654,8 @@ fn evaluate_system(
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 struct NotifierState {
     last_news_link: Option<String>,
+    #[serde(default)]
+    last_sent: HashMap<NoticeKind, String>,
 }
 
 fn state_path() -> Option<std::path::PathBuf> {
@@ -679,6 +681,19 @@ fn save_state(path: &Path, state: &NotifierState) {
     }
 }
 
+fn persist_last_sent(last_sent: &HashMap<NoticeKind, String>) {
+    if let Some(path) = state_path() {
+        let last_news_link = last_sent.get(&NoticeKind::ArchNews).cloned();
+        save_state(
+            &path,
+            &NotifierState {
+                last_news_link,
+                last_sent: last_sent.clone(),
+            },
+        );
+    }
+}
+
 fn check_arch_news(
     last_sent: &mut HashMap<NoticeKind, String>,
     prefs: &NotificationPrefs,
@@ -691,14 +706,7 @@ fn check_arch_news(
         if let Some(latest) = items.first() {
             let notice = Notice::arch_news(&latest.title, &latest.link);
             if should_send(last_sent, &notice) {
-                if let Some(path) = state_path() {
-                    save_state(
-                        &path,
-                        &NotifierState {
-                            last_news_link: Some(latest.link.clone()),
-                        },
-                    );
-                }
+                persist_last_sent(last_sent);
                 dispatch(app, notice);
             }
         }
@@ -739,9 +747,10 @@ fn os_watcher(scan_tx: Sender<Msg>, rx: Receiver<u64>) {
 }
 
 fn worker(app: AppHandle, rx: Receiver<Msg>) {
-    let mut last_sent: HashMap<NoticeKind, String> = HashMap::new();
-    if let Some(link) = state_path().and_then(|p| load_state(&p).last_news_link) {
-        last_sent.insert(NoticeKind::ArchNews, link);
+    let initial = state_path().map(|p| load_state(&p)).unwrap_or_default();
+    let mut last_sent: HashMap<NoticeKind, String> = initial.last_sent;
+    if let Some(link) = initial.last_news_link {
+        last_sent.entry(NoticeKind::ArchNews).or_insert(link);
     }
     let mut prefs = NotificationPrefs::default();
     use std::time::{Duration, Instant};
@@ -767,11 +776,14 @@ fn worker(app: AppHandle, rx: Receiver<Msg>) {
         match msg {
             Msg::Notify(notice) => {
                 if prefs.is_enabled(notice.kind) && should_send(&mut last_sent, &notice) {
+                    persist_last_sent(&last_sent);
                     dispatch(&app, notice);
                 }
             }
             Msg::Clear(kind) => {
-                last_sent.remove(&kind);
+                if last_sent.remove(&kind).is_some() {
+                    persist_last_sent(&last_sent);
+                }
             }
             Msg::SetPrefs(next) => {
                 prefs = next;
@@ -779,7 +791,11 @@ fn worker(app: AppHandle, rx: Receiver<Msg>) {
             Msg::ScanSystem if Instant::now() < next_scan => pending = true,
             Msg::ScanSystem => {
                 pending = false;
+                let before = last_sent.clone();
                 evaluate_system(&mut last_sent, &prefs, &app);
+                if last_sent != before {
+                    persist_last_sent(&last_sent);
+                }
                 next_scan = Instant::now() + Duration::from_secs(30);
             }
             Msg::CheckNews => check_arch_news(&mut last_sent, &prefs, &app),
@@ -867,6 +883,7 @@ Filesystem     1024-blocks     Used Available Capacity Mounted on
             &path,
             &NotifierState {
                 last_news_link: Some("https://archlinux.org/news/example/".into()),
+                last_sent: HashMap::new(),
             },
         );
         assert_eq!(

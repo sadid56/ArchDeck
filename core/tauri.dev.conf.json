@@ -5,7 +5,13 @@
     "windows": [
       {
         "label": "main",
-        "title": "ArchDeck (Dev)"
+        "create": false,
+        "title": "ArchDeck (Dev)",
+        "width": 1050,
+        "height": 650,
+        "minWidth": 940,
+        "minHeight": 650,
+        "backgroundColor": "#11131a"
       }
     ]
   }

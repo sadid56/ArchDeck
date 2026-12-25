@@ -114,6 +114,10 @@ fn main() {
         println!("archdeck {}", services::preferences::VERSION);
         return;
     }
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    }
     wait_for_previous_exit();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
@@ -252,7 +256,7 @@ fn main() {
                     assert!(app.webview_windows().is_empty());
                     restore(app);
                 } else if app.state::<Background>().keep_alive.load(Ordering::Acquire)
-                    && !spawn_lightweight_tray()
+                    && (cfg!(debug_assertions) || !spawn_lightweight_tray())
                 {
                     api.prevent_exit();
                 }
